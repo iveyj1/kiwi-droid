@@ -1,5 +1,12 @@
 # Validation record
 
+## 0.7.3 — compact entry actions
+
+- Station actions moved into a top-right menu; log Tune moved to the top right and tapping the data still edits. Removed both entry action footers, retaining 48 dp action targets and aligned data columns.
+- Build/lint, 134 JVM tests and all 11 phone tests passed. Alignment now also covers 224/272 dp data widths (allowing for the action rail) at 100/160/200% font sizes.
+- Device tests exercise station-menu log/create/edit, favorite/unfavorite and hide/restore. Silent background test again recorded zero radio/device underruns or dropped audio.
+
+
 ## 0.7.2 — compact GUI and aligned station/log data
 
 - `./tools/check.sh :app:assembleDebugAndroidTest`: passed; 115 core and 19 app JVM tests, lint and APK build.

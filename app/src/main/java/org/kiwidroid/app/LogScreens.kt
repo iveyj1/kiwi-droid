@@ -169,20 +169,17 @@ internal fun LogbookDialog(entries: List<LogEntry>, onDismiss: () -> Unit, onEdi
             Text("UTC · C confirmed · T tentative · ? unidentified", style = MaterialTheme.typography.labelSmall)
             LazyColumn(Modifier.heightIn(max = 400.dp)) {
                 items(shown, key = { it.id }) { e ->
-                    Column(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().clickable { onEdit(e) }.padding(vertical = 8.dp).testTag("logEntry").semantics {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f).clickable { onEdit(e) }.padding(vertical = 8.dp).testTag("logEntry").semantics {
                             contentDescription = "Edit ${e.station?.call ?: "unidentified"}, ${e.confidence.label}, ${formatLogTime(e.utc)}"
                         }) {
                             StationData(logStationData(e), tag = "logStationData")
                             if (e.notes.isNotEmpty()) Text(e.notes, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            IconButton(onClick = { onEdit(e) }, modifier = Modifier.semantics { contentDescription = "Edit log entry" }) { Text("✎") }
-                            IconButton(onClick = { onTune(e) }, modifier = Modifier.testTag("logTune").semantics {
-                                contentDescription = "Tune ${formatKhz(e.frequencyHz)} kHz ${e.station?.call.orEmpty()}"
-                            }) { Text("▶") }
-                        }
+                        IconButton(onClick = { onTune(e) }, modifier = Modifier.width(48.dp).testTag("logTune").semantics {
+                            contentDescription = "Tune ${formatKhz(e.frequencyHz)} kHz ${e.station?.call.orEmpty()}"
+                        }) { Text("▶") }
                     }
                     HorizontalDivider()
                 }

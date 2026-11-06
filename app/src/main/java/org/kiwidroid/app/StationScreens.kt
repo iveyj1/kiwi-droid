@@ -10,8 +10,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
@@ -131,8 +129,8 @@ internal fun MwStationPicker(db: MwStationDb, tuning: Tuning, visibility: MwVisi
                 items(rows, key = { "${it.first.facilityId}/${it.first.khz}" }) { (station, ranking) ->
                     val favorite = favorites.any { it.matches(station) }
                     val isHidden = hidden.any { it.matches(station) }
-                    Column(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().clickable { onSelect(station) }.padding(vertical = 6.dp),
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f).clickable { onSelect(station) }.padding(vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             StationData(stationData(station, ranking, now))
                             heardMark(station, heard)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
@@ -140,28 +138,14 @@ internal fun MwStationPicker(db: MwStationDb, tuning: Tuning, visibility: MwVisi
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        InfoButton(station.label, listOfNotNull(station.place, station.format, classPowerText(station),
-                            ranking?.let { rankingText(it, bestDb) }, statusText(station), "Source: ${station.source}").joinToString("\n"))
-                        val logged = station.facilityIds.any { (it to station.khz) in actions.logged }
-                        TextButton(onClick = { actions.onLog(station) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(48.dp).semantics {
-                            contentDescription = if (logged) "Edit latest log for ${station.label}" else "Log ${station.label}"
-                        }) { Text(if (logged) "✓" else "✎", style = MaterialTheme.typography.titleMedium) }
-                        val favoriteAction = if (favorite) "Remove ${station.label} ${station.khz} from favorites"
-                            else "Add ${station.label} ${station.khz} to favorites"
-                        TextButton(onClick = { actions.onToggleFavorite(station) }, contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.width(48.dp).semantics { contentDescription = favoriteAction }) {
-                            Text(if (favorite) "★" else "☆", style = MaterialTheme.typography.titleLarge)
-                        }
-                        val hideAction = if (isHidden) "Restore ${station.label} ${station.khz}"
-                            else "Hide ${station.label} ${station.khz} as a bad entry"
-                        TextButton(onClick = { actions.onToggleHidden(station) }, contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.width(48.dp).semantics { contentDescription = hideAction }) {
-                            Text(if (isHidden) "↺" else "⊘", style = MaterialTheme.typography.titleLarge)
-                        }
-                        }
-                        HorizontalDivider()
+                        StationActions(station, favorite, isHidden,
+                            station.facilityIds.any { (it to station.khz) in actions.logged },
+                            listOfNotNull(station.place, station.format, classPowerText(station),
+                                ranking?.let { rankingText(it, bestDb) }, statusText(station), "Source: ${station.source}").joinToString("\n"),
+                            onLog = { actions.onLog(station) }, onFavorite = { actions.onToggleFavorite(station) },
+                            onHide = { actions.onToggleHidden(station) })
                     }
+                    HorizontalDivider()
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

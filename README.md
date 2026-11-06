@@ -2,9 +2,9 @@
 
 Minimal native Android KiwiSDR client. Design and scope: [PROPOSAL.md](PROPOSAL.md).
 
-## Interface (0.7.2)
+## Interface (0.7.3)
 
-The status card consolidates playback, tuning and RSSI. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank.
+The status card consolidates playback, tuning and RSSI. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank. Entry actions sit at the top right instead of below the data: station actions are under **⋮**, log entries retain **▶** for tuning, and tapping a log edits it.
 
 ## Listening
 
@@ -26,7 +26,7 @@ Set each receiver's antenna location under **Servers → Edit** (or fetch it fro
 
 ## Logbook
 
-**Log…** records the time (UTC), receiver, frequency, mode, passband, RSSI with its 10-second range, the station (chosen from the in-passband MW candidates or typed), identification confidence, and notes. The MW dialog's **✎ / ✓** action creates a station-selected draft or edits its latest entry without retuning. **Logbook** lists, searches, edits, and tunes back to entries, and exports CSV through the system save dialog. See [docs/LOGBOOK.md](docs/LOGBOOK.md).
+**Log…** records the time (UTC), receiver, frequency, mode, passband, RSSI with its 10-second range, the station (chosen from the in-passband MW candidates or typed), identification confidence, and notes. The MW dialog's **⋮ → Log station / Edit latest log** action creates a station-selected draft or edits its latest entry without retuning. **Logbook** lists, searches, edits, and tunes back to entries, and exports CSV through the system save dialog. See [docs/LOGBOOK.md](docs/LOGBOOK.md).
 
 ## Audible RSSI
 

@@ -19,7 +19,12 @@ internal fun InfoButton(title: String, text: String, tag: String = "info") {
     var open by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { open = true },
         modifier = Modifier.testTag(tag).semantics { contentDescription = "About: $title" }) { Text("ⓘ") }
-    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(title) },
+    if (open) HelpDialog(title, text) { open = false }
+}
+
+@Composable
+internal fun HelpDialog(title: String, text: String, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }

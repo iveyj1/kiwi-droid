@@ -106,6 +106,7 @@ class MwStationScreenTest {
             rule.onNodeWithText("most likely first", substring = true).assertExists()
             rule.onNodeWithTag("mwScopeAll").performClick()
             rule.onNodeWithTag("mwSearch").performTextReplacement("WBZ")
+            rule.onNodeWithContentDescription("Actions for WBZ 1030").performClick()
             rule.onNodeWithContentDescription("Add WBZ 1030 to favorites").performClick()
             rule.onNodeWithText("Close").performClick()
 
@@ -119,6 +120,7 @@ class MwStationScreenTest {
             rule.onNodeWithTag("mwScopeFavorites").performClick()
             rule.onNodeWithTag("mwSearch").performTextReplacement("WBZ")  // ignore the user's own favorites
             rule.onNodeWithText("1 station · tap to tune", substring = true).assertExists()
+            rule.onNodeWithContentDescription("Actions for WBZ 1030").performClick()
             rule.onNodeWithContentDescription("Remove WBZ 1030 from favorites").performClick()
             rule.onNodeWithText("0 stations · tap to tune", substring = true).assertExists()
             rule.onNodeWithText("Close").performClick()
@@ -128,6 +130,7 @@ class MwStationScreenTest {
             rule.onNodeWithTag("mwStations").performScrollTo().performClick()
             rule.onNodeWithTag("mwScopeAll").performClick()
             rule.onNodeWithTag("mwSearch").performTextReplacement("WBZ")
+            rule.onNodeWithContentDescription("Actions for WBZ 1030").performClick()
             rule.onNodeWithContentDescription("Hide WBZ 1030 as a bad entry").performClick()
             rule.onNodeWithText("1030 WBZ").assertDoesNotExist()
             rule.onNodeWithTag("mwScopeHidden").performClick()
@@ -137,6 +140,7 @@ class MwStationScreenTest {
             rule.onNodeWithTag("mwStations").performScrollTo().performClick()
             rule.onNodeWithTag("mwScopeHidden").performClick()
             rule.onNodeWithTag("mwSearch").performTextReplacement("WBZ")  // ignore the user's own hidden entries
+            rule.onNodeWithContentDescription("Actions for WBZ 1030").performClick()
             rule.onNodeWithContentDescription("Restore WBZ 1030").performClick()
             rule.onNodeWithText("0 stations · tap to tune", substring = true).assertExists()
             rule.onNodeWithText("Close").performClick()

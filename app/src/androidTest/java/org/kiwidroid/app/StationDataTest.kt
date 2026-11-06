@@ -33,7 +33,7 @@ class StationDataTest {
                 MaterialTheme { Box(Modifier.width(width.value.dp)) { StationData(rows, "grid") } }
             }
         }
-        for (w in listOf(320, 360)) for (s in listOf(1f, 1.6f, 2f)) {
+        for (w in listOf(224, 272, 320, 360)) for (s in listOf(1f, 1.6f, 2f)) {
             rule.runOnIdle { width.value = w; scale.value = s }
             rule.waitForIdle()
             val grid = rule.onNodeWithTag("grid").fetchSemanticsNode().boundsInRoot

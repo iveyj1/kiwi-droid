@@ -20,7 +20,7 @@ Then set **Heard ID**, **Tentative**, or **Unidentified**, add notes (up to 2,00
 
 ## Logging from the MW station dialog
 
-Each station has a **✎** or **✓** action. With no matching entry it opens a draft at that station's frequency with the station selected. Otherwise it edits the **latest reception timestamp**, regardless of confidence. Matching uses facility ID plus channel, including merged IDs, not call-sign text. A station-associated unidentified entry also counts as an existing log.
+Each station's top-right **⋮** menu has **Log station** or **Edit latest log**, alongside favorite, hide/restore, and station details. With no matching entry it opens a draft at that station's frequency with the station selected. Otherwise it edits the **latest reception timestamp**, regardless of confidence. Matching uses facility ID plus channel, including merged IDs, not call-sign text. A station-associated unidentified entry also counts as an existing log.
 
 This action does not tune the receiver. A draft for a different frequency omits the current RSSI measurements. Drafts on the currently heard channel preserve its mode/passband; existing entries preserve their original receiver, time, tuning, RSSI, and station snapshot. The selected station stays in the editor even when hidden or outside the top 20 candidates. Saving/cancelling returns to the MW list and its search. The main **Log…** action remains available to create another reception instead of editing the latest one.
 
@@ -38,7 +38,7 @@ Mississauga, ON, CA   358 km NE                Sky wave
 T 2026-11-14 23:03    −57.0 dBm                USB
 ```
 
-Rows wrap within their columns on narrow screens or with larger fonts. The third row is log-only; times are UTC, C means confirmed (Heard ID), T tentative, and ? unidentified. Tap the data or ✎ to edit; ▶ tunes. Missing RSSI is shown as a dash, not zero. Older logs leave absent authorization/path snapshots blank; they are never filled using the current database. Path and power are estimates/authorizations, not measurements of what the transmitter actually used.
+Rows wrap within their columns on narrow screens or with larger fonts. The third row is log-only; times are UTC, C means confirmed (Heard ID), T tentative, and ? unidentified. Tap the data to edit; the top-right ▶ tunes. Actions no longer occupy a separate footer row. Missing RSSI is shown as a dash, not zero. Older logs leave absent authorization/path snapshots blank; they are never filled using the current database. Path and power are estimates/authorizations, not measurements of what the transmitter actually used.
 
 In the MW station list, logged stations are marked "✓ logged" (Heard ID) or "? logged tentatively". Marks match through consolidated facility IDs.
 
