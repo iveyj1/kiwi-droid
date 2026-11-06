@@ -11,7 +11,7 @@ fun LogEntry.forStation(station: MwStation): LogEntry {
     val tune = if (sameChannel) current else current.toBroadcastChannel(station.khz)
     return copy(frequencyHz = tune.frequencyHz, mode = tune.mode,
         passband = if (tune.mode == mode) passband else tune.passband,
-        station = LoggedStation.of(station, receiverLocation?.let { MwRanker.rank(station, it, utc) }),
+        station = LoggedStation.of(station, receiverLocation?.let { MwRanker.rank(station, it, utc) }, utc),
         rssiDbm = if (sameChannel) rssiDbm else null,
         rssiMinDbm = if (sameChannel) rssiMinDbm else null,
         rssiMaxDbm = if (sameChannel) rssiMaxDbm else null)

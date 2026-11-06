@@ -28,14 +28,22 @@ data class LoggedStation(
     val format: String? = null,
     val distanceKm: Double? = null,
     val bearingDeg: Double? = null,
+    /** Optional historical snapshots; absent in older logs, never backfilled from today's database. */
+    val period: MwPeriod? = null,
+    val powerKw: Double? = null,
+    val skywave: Boolean? = null,
 ) {
     init { require(call.isNotBlank() && call.length <= 80) { "Station must be 1–80 characters" } }
 
     fun matches(station: MwStation) = facilityId != null && khz == station.khz && facilityId in station.facilityIds
 
     companion object {
-        fun of(station: MwStation, ranking: MwRanking?) = LoggedStation(station.facilityId, station.khz, station.label,
-            station.place, station.format, ranking?.distanceKm, ranking?.bearingDeg)
+        fun of(station: MwStation, ranking: MwRanking?, instant: Instant? = null): LoggedStation {
+            val period = ranking?.period ?: instant?.let { mwPeriod(station.site, it) }
+            return LoggedStation(station.facilityId, station.khz, station.label,
+                station.place, station.format, ranking?.distanceKm, ranking?.bearingDeg,
+                period, period?.let(station::powerKw), ranking?.takeIf { it.onAir }?.skywave)
+        }
     }
 }
 
@@ -89,6 +97,9 @@ object LogCodec {
             s.format?.let { put("format", it) }
             s.distanceKm?.let { put("km", it) }
             s.bearingDeg?.let { put("bearing", it) }
+            s.period?.let { put("period", it.name) }
+            s.powerKw?.let { put("powerKw", it) }
+            s.skywave?.let { put("skywave", it) }
         }) }
         put("confidence", entry.confidence.name)
         put("notes", entry.notes)
@@ -114,7 +125,9 @@ object LogCodec {
             station = o["station"]?.jsonObject?.let { s ->
                 LoggedStation(s["facility"]?.jsonPrimitive?.intOrNull, s["khz"]?.jsonPrimitive?.intOrNull,
                     s.getValue("call").jsonPrimitive.content, s["place"]?.jsonPrimitive?.content.orEmpty(),
-                    s["format"]?.jsonPrimitive?.content, s.double("km"), s.double("bearing"))
+                    s["format"]?.jsonPrimitive?.content, s.double("km"), s.double("bearing"),
+                    s["period"]?.jsonPrimitive?.content?.let(MwPeriod::valueOf), s.double("powerKw"),
+                    s["skywave"]?.jsonPrimitive?.booleanOrNull)
             },
             confidence = LogConfidence.valueOf(o.getValue("confidence").jsonPrimitive.content),
             notes = o["notes"]?.jsonPrimitive?.content.orEmpty(),
@@ -126,7 +139,7 @@ object LogCodec {
 object LogCsv {
     val HEADER = listOf("utc", "khz", "mode", "low_cut_hz", "high_cut_hz", "station", "confidence", "place", "format",
         "distance_km", "bearing_deg", "rssi_dbm", "rssi_min_dbm", "rssi_max_dbm", "receiver", "receiver_url",
-        "receiver_lat", "receiver_lon", "facility_id", "notes", "id")
+        "receiver_lat", "receiver_lon", "facility_id", "notes", "id", "power_period", "power_kw", "skywave_estimate")
 
     fun write(entries: List<LogEntry>, out: Appendable) {
         out.append(HEADER.joinToString(",")).append("\r\n")
@@ -139,7 +152,8 @@ object LogCsv {
             e.passband.highHz.toString(), e.station?.call.orEmpty(), e.confidence.label, e.station?.place.orEmpty(),
             e.station?.format.orEmpty(), n(e.station?.distanceKm, 0), n(e.station?.bearingDeg, 0), n(e.rssiDbm, 1),
             n(e.rssiMinDbm, 1), n(e.rssiMaxDbm, 1), e.receiverName, e.receiverUrl, n(e.receiverLocation?.latitude, 5),
-            n(e.receiverLocation?.longitude, 5), e.station?.facilityId?.toString().orEmpty(), e.notes, e.id)
+            n(e.receiverLocation?.longitude, 5), e.station?.facilityId?.toString().orEmpty(), e.notes, e.id,
+            e.station?.period?.name.orEmpty(), n(e.station?.powerKw, 3), e.station?.skywave?.toString().orEmpty())
     }
 
     /** Quotes fields with separators, quotes or line breaks; neutralizes spreadsheet formula prefixes. */

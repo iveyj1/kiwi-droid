@@ -1,5 +1,15 @@
 # Validation record
 
+## 0.7.2 — compact GUI and aligned station/log data
+
+- `./tools/check.sh :app:assembleDebugAndroidTest`: passed; 115 core and 19 app JVM tests, lint and APK build.
+- `./tools/test-phone.sh`: all 11 tests passed on Pixel 8 Pro, Android 17. Loopback/silent receivers only; settings and existing logs preserved.
+- Column geometry verified at 320/360 dp and 100/160/200% font sizes: all three rows share identical column left/right edges. Long content wraps rather than shifting later columns.
+- Snapshot codec/CSV tests cover new power-period/path fields and old logs with missing fields. Presentation tests cover confidence, UTC, frequency, RSSI, and blank historical values.
+- Device inspection confirmed main-screen and logbook alignment; older records retain their original data without inventing historical power/path values.
+- Silent foreground and Home/screen-off playback checks: zero radio/device underruns and zero dropped audio. No subjective live-receiver audio claim.
+
+
 ## Initial build — 2026-09-27
 
 - `./tools/check.sh`: passed; 17 core tests and 3 Android settings unit tests.

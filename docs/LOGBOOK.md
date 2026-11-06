@@ -16,11 +16,11 @@ Choose the station:
 - **Other** takes a free-text station or call sign (any band, or an MW station missing from the database).
 - **Unidentified** records the reception without a station.
 
-Then set **Heard ID**, **Tentative**, or **Unidentified**, add notes (up to 2,000 characters), and **Save**. A chosen MW station is stored as a snapshot (call, place, format, distance, bearing, facility ID), so later database refreshes do not rewrite history.
+Then set **Heard ID**, **Tentative**, or **Unidentified**, add notes (up to 2,000 characters), and **Save**. A chosen MW station is stored as a snapshot (call, place, format, distance, bearing, facility ID, authorization period/power, and estimated ground/sky-wave path), so later database refreshes do not rewrite history.
 
 ## Logging from the MW station dialog
 
-Each station has a **+ log** or **✓ log** action. With no matching entry it opens a draft at that station's frequency with the station selected. Otherwise it edits the **latest reception timestamp**, regardless of confidence. Matching uses facility ID plus channel, including merged IDs, not call-sign text. A station-associated unidentified entry also counts as an existing log.
+Each station has a **✎** or **✓** action. With no matching entry it opens a draft at that station's frequency with the station selected. Otherwise it edits the **latest reception timestamp**, regardless of confidence. Matching uses facility ID plus channel, including merged IDs, not call-sign text. A station-associated unidentified entry also counts as an existing log.
 
 This action does not tune the receiver. A draft for a different frequency omits the current RSSI measurements. Drafts on the currently heard channel preserve its mode/passband; existing entries preserve their original receiver, time, tuning, RSSI, and station snapshot. The selected station stays in the editor even when hidden or outside the top 20 candidates. Saving/cancelling returns to the MW list and its search. The main **Log…** action remains available to create another reception instead of editing the latest one.
 
@@ -30,13 +30,23 @@ During receiver handover, drafts and RSSI belong to the audible source, not the 
 
 **Logbook (n)** lists entries newest first, with totals: entries, distinct stations identified (plus tentative), states/provinces, and countries. Search matches kHz, call, place, format, notes, receiver, or date. Each entry offers **Tune** (frequency and mode) and **Edit**; delete from the editor with a second tap to confirm.
 
+Entries use the same three column origins as station information:
+
+```text
+1650 kHz CINA         South Asian Community    Night 0.68 kW
+Mississauga, ON, CA   358 km NE                Sky wave
+T 2026-11-14 23:03    −57.0 dBm                USB
+```
+
+Rows wrap within their columns on narrow screens or with larger fonts. The third row is log-only; times are UTC, C means confirmed (Heard ID), T tentative, and ? unidentified. Tap the data or ✎ to edit; ▶ tunes. Missing RSSI is shown as a dash, not zero. Older logs leave absent authorization/path snapshots blank; they are never filled using the current database. Path and power are estimates/authorizations, not measurements of what the transmitter actually used.
+
 In the MW station list, logged stations are marked "✓ logged" (Heard ID) or "? logged tentatively". Marks match through consolidated facility IDs.
 
 ## Export
 
 **Export CSV** opens the system save dialog (no storage permission needed) and writes every entry, oldest first, as RFC 4180 CSV in UTF-8:
 
-`utc, khz, mode, low_cut_hz, high_cut_hz, station, confidence, place, format, distance_km, bearing_deg, rssi_dbm, rssi_min_dbm, rssi_max_dbm, receiver, receiver_url, receiver_lat, receiver_lon, facility_id, notes, id`
+`utc, khz, mode, low_cut_hz, high_cut_hz, station, confidence, place, format, distance_km, bearing_deg, rssi_dbm, rssi_min_dbm, rssi_max_dbm, receiver, receiver_url, receiver_lat, receiver_lon, facility_id, notes, id, power_period, power_kw, skywave_estimate`
 
 Fields beginning with `=`, `+`, `@`, or a non-numeric `-` are prefixed with `'` so spreadsheets do not run them as formulas.
 

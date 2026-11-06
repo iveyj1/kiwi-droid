@@ -63,6 +63,7 @@ class RadioScreenTest {
             rule.onNodeWithText("Tune").performClick()
             rule.onNodeWithTag("error").assertExists()
             rule.onNodeWithTag("tuned").assertTextEquals("Tuned: 5000.000 kHz")
+            rule.onNodeWithTag("audioPanel").performScrollTo().performClick()
             rule.onNodeWithTag("radioAudioSwitch").performScrollTo().assertIsOn().performClick().assertIsOff()
             rule.onNodeWithTag("rssiToneSwitch").performScrollTo().assertIsOff().performClick().assertIsOn()
             rule.onNodeWithText("Sound settings").performScrollTo().performClick()
@@ -83,6 +84,7 @@ class RadioScreenTest {
                 org.junit.Assert.assertEquals(2.5, radio.state.value.settings.sound.tones.latchThresholdDb, 0.0001)
             }
             rule.activityRule.scenario.recreate()
+            // The expander state is saveable, so the panel stays open across recreation.
             rule.onNodeWithTag("radioAudioSwitch").performScrollTo().assertIsOff()
             rule.onNodeWithTag("rssiToneSwitch").performScrollTo().assertIsOn()
         } finally {

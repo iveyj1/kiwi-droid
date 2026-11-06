@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
 import java.util.Locale
 import org.kiwidroid.core.*
@@ -33,16 +34,12 @@ internal fun MwStationPanel(tuning: Tuning, directory: StationDirectoryState, vi
                     style = MaterialTheme.typography.bodyMedium)
                 channels.forEach { khz ->
                     val listed = db.onChannel(khz, visibility)
-                    val more = if (listed.size > 1) " (+${listed.size - 1})" else ""
-                    val text = when {
-                        listed.isEmpty() -> "$khz kHz: no listed station"
-                        location == null -> listed.first().let { "$khz kHz: ${it.label} ${it.place}${formatSuffix(it)} · ${powerText(it)}$more" }
-                        else -> MwRanker.rank(listed, location, now).first().let {
-                            "$khz kHz: ${it.station.label} ${it.station.place}${formatSuffix(it.station)} · ${rankingText(it)}$more"
-                        }
+                    val ranking = if (location == null) null else MwRanker.rank(listed, location, now).firstOrNull()
+                    val station = ranking?.station ?: listed.firstOrNull()
+                    Column(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onOpen).testTag("mwChannel")) {
+                        Text("$khz kHz · ${listed.size} stations", style = MaterialTheme.typography.labelSmall)
+                        station?.let { StationData(stationData(it, ranking, now)) }
                     }
-                    Text(text, Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onOpen).testTag("mwChannel"),
-                        style = MaterialTheme.typography.bodyMedium)
                 }
                 if (location == null) Text("Set this receiver's location (Servers → Edit) to rank stations by likely reception.",
                     style = MaterialTheme.typography.bodySmall)
@@ -106,7 +103,8 @@ internal fun MwStationPicker(db: MwStationDb, tuning: Tuning, visibility: MwVisi
         else scoped.map { it to MwRanker.rank(it, location, now) }
     }
     val bestDb = if (scope == MwScope.PASSBAND) rows.firstOrNull()?.second?.takeIf { it.onAir }?.scoreDb else null
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("MW stations") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.97f), title = { Text("MW stations") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ReplacementTextField(query, { query = it }, label = { Text("Call, city, state or kHz") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("mwSearch"))
@@ -133,43 +131,78 @@ internal fun MwStationPicker(db: MwStationDb, tuning: Tuning, visibility: MwVisi
                 items(rows, key = { "${it.first.facilityId}/${it.first.khz}" }) { (station, ranking) ->
                     val favorite = favorites.any { it.matches(station) }
                     val isHidden = hidden.any { it.matches(station) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable { onSelect(station) }.padding(vertical = 6.dp)) {
-                            Text("${station.khz} ${station.label}", style = MaterialTheme.typography.titleSmall)
-                            station.format?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            Text(detailText(station) + (heardMark(station, heard)?.let { " · $it" } ?: ""),
-                                style = MaterialTheme.typography.bodySmall)
-                            ranking?.let { Text(rankingText(it, bestDb), style = MaterialTheme.typography.bodySmall) }
+                    Column(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().clickable { onSelect(station) }.padding(vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            StationData(stationData(station, ranking, now))
+                            heardMark(station, heard)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                            statusText(station)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        InfoButton(station.label, listOfNotNull(station.place, station.format, classPowerText(station),
+                            ranking?.let { rankingText(it, bestDb) }, statusText(station), "Source: ${station.source}").joinToString("\n"))
                         val logged = station.facilityIds.any { (it to station.khz) in actions.logged }
-                        TextButton(onClick = { actions.onLog(station) }, modifier = Modifier.semantics {
+                        TextButton(onClick = { actions.onLog(station) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(48.dp).semantics {
                             contentDescription = if (logged) "Edit latest log for ${station.label}" else "Log ${station.label}"
-                        }) { Text(if (logged) "✓ log" else "+ log") }
+                        }) { Text(if (logged) "✓" else "✎", style = MaterialTheme.typography.titleMedium) }
                         val favoriteAction = if (favorite) "Remove ${station.label} ${station.khz} from favorites"
                             else "Add ${station.label} ${station.khz} to favorites"
-                        TextButton(onClick = { actions.onToggleFavorite(station) },
-                            modifier = Modifier.semantics { contentDescription = favoriteAction }) {
+                        TextButton(onClick = { actions.onToggleFavorite(station) }, contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.width(48.dp).semantics { contentDescription = favoriteAction }) {
                             Text(if (favorite) "★" else "☆", style = MaterialTheme.typography.titleLarge)
                         }
                         val hideAction = if (isHidden) "Restore ${station.label} ${station.khz}"
                             else "Hide ${station.label} ${station.khz} as a bad entry"
-                        TextButton(onClick = { actions.onToggleHidden(station) },
-                            modifier = Modifier.semantics { contentDescription = hideAction }) {
+                        TextButton(onClick = { actions.onToggleHidden(station) }, contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.width(48.dp).semantics { contentDescription = hideAction }) {
                             Text(if (isHidden) "↺" else "⊘", style = MaterialTheme.typography.titleLarge)
                         }
+                        }
+                        HorizontalDivider()
                     }
                 }
             }
-            Text((if (location == null) "Ordered by licensed power; set the receiver location to rank by likely reception. "
-                else "Likelihood is a coarse day/night ground- and sky-wave estimate from the receiver location; " +
-                    "directional antennas and conditions are ignored. ") +
-                sourcesText(db),
-                style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(shortSources(db), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                InfoButton("Stations and ranking", rankingHelp(location != null) + "\n\n" + sourcesText(db), tag = "mwInfo")
+            }
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
-private fun kw(value: Double) = String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.') + " kW"
+private fun kwNumber(value: Double) = String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
+private fun kw(value: Double) = kwNumber(value) + " kW"
+
+/** Right-hand column of a picker row: "B · 50/0.95 kW · DA". */
+private fun classPowerText(station: MwStation): String = buildString {
+    append(station.stationClass)
+    val day = station.dayKw
+    val night = station.nightKw
+    when {
+        day != null && night != null -> append(" · ${kwNumber(day)}/${kwNumber(night)} kW")
+        day != null -> append(" · ${kwNumber(day)} kW day")
+        night != null -> append(" · ${kwNumber(night)} kW night")
+    }
+    if (station.directionalDay || station.directionalNight) append(" · DA")
+}
+
+private fun rankingHelp(hasLocation: Boolean): String =
+    (if (hasLocation) "Likelihood is a coarse day/night ground- and sky-wave estimate from the receiver location; " +
+        "directional antennas and conditions are ignored. Treat the order as “who to listen for”, not identification."
+    else "Stations are ordered by licensed power. Set the receiver location (Servers → Edit) to rank by likely reception.") +
+    "\n\nColumns: frequency/call and location; format and distance/bearing; current power and estimated propagation. " +
+    "Open a station’s info for class, day/night powers, directional antenna status and relative ranking dB. " +
+    "The count above the list is the number of candidates, not a signal measurement."
+
+private fun shortSources(db: MwStationDb): String = buildString {
+    append("Sources: FCC")
+    db.metadata["fetched"]?.let { append(" (").append(it.take(10)).append(")") }
+    if ("ised" in db.metadata) append(" · ISED")
+    if ("mx-crt" in db.metadata) append(" · CRT") else if ("mx-ift" in db.metadata) append(" · IFT")
+    if (db.formatMetadata.isNotEmpty()) append(" · Wikipedia")
+}
 
 internal fun powerText(station: MwStation): String {
     val day = station.dayKw
@@ -201,29 +234,12 @@ internal fun rankingText(ranking: MwRanking, bestDb: Double? = null): String = b
     }
 }
 
-private fun formatSuffix(station: MwStation) = station.format?.let { " · $it" } ?: ""
-
 private fun statusText(station: MwStation): String? = when (station.status) {
     MwStation.PERMIT -> "construction permit"
     MwStation.SILENT -> "licensed but silent"
     MwStation.UNVERIFIED -> "unverified treaty record"
     MwStation.NOTIFIED -> if (station.source == MwStation.SOURCE_WIKIPEDIA) "treaty record, listed on Wikipedia" else "treaty record"
     else -> null
-}
-
-private fun sourceText(source: String) = when (source) {
-    MwStation.SOURCE_LMS -> "FCC LMS"
-    MwStation.SOURCE_ISED -> "ISED"
-    MwStation.SOURCE_CRT -> "CRT"
-    MwStation.SOURCE_IFT_2014 -> "IFT 2014 list"
-    else -> null
-}
-
-private fun detailText(station: MwStation): String = buildString {
-    append(station.place).append(" · class ").append(station.stationClass).append(" · ").append(powerText(station))
-    if (station.directionalDay || station.directionalNight) append(" · DA")
-    statusText(station)?.let { append(" · ").append(it) }
-    sourceText(station.source)?.let { append(" · confirmed by ").append(it) }
 }
 
 private fun sourcesText(db: MwStationDb): String = buildString {

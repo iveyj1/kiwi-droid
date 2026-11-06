@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
@@ -80,21 +81,52 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
 
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("KiwiDroid", style = MaterialTheme.typography.headlineMedium)
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("KiwiDroid", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                InfoButton("Playback and data", aboutText(settings), tag = "aboutApp")
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(10.dp).background(when {
+                            state.transitioning -> Color(0xFFFF9800)
+                            state.running -> Color(0xFF2196F3)
+                            else -> Color.Gray
+                        }, CircleShape).testTag("tuningIndicator").semantics {
+                            contentDescription = if (state.transitioning) "Radio transitioning" else if (state.running) "Radio settled" else "Radio stopped"
+                        })
+                        Text(state.status + if (state.status == "Playing") " · ${(state.audibleReceiver ?: settings.receiver).name}" else "",
+                            Modifier.testTag("status").weight(1f), style = MaterialTheme.typography.titleMedium)
+                        if ((state.audibleReceiver ?: settings.receiver).cleartext) Text("HTTP", style = MaterialTheme.typography.labelSmall)
+                        if (!settings.sound.radioEnabled) Text("muted", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Tuned: ${formatKhz(settings.tuning.frequencyHz)} kHz", Modifier.testTag("tuned").weight(1f))
+                        Text(settings.tuning.mode.name, style = MaterialTheme.typography.labelMedium)
+                    }
+                    state.audibleReceiver?.let { receiver ->
+                        val tune = state.audibleTuning ?: settings.tuning
+                        if (receiver.baseUrl != settings.receiver.baseUrl || tune.command() != settings.tuning.command())
+                            Text("Listening: ${receiver.name} · ${formatKhz(tune.frequencyHz)} kHz ${tune.mode.name}",
+                                style = MaterialTheme.typography.bodySmall)
+                    }
+                    val metrics = state.metrics
+                    val rssi = metrics?.rssiDbm
+                    Text(if (rssi == null) "RSSI: —" else String.format(Locale.ROOT, "RSSI: %.1f dBm%s", rssi,
+                        if (metrics.stale) " (stale)" else ""), Modifier.testTag("rssi"), style = MaterialTheme.typography.titleLarge)
+                    LinearProgressIndicator(progress = { if (rssi == null || metrics.stale) 0f
+                        else ((rssi + 130) / 110).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    state.retainedReceiver?.let { Text("Retained: ${it.name}", style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            state.message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("error")) }
+            state.notice?.let { Text(it, modifier = Modifier.testTag("notice")) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice("Receiver", settings.receiver.name, settings.receivers.map { it.name }, state.loaded,
                     Modifier.weight(1f), model::selectReceiver)
                 OutlinedButton(onClick = { serversOpen = true }, enabled = state.loaded) { Text("Servers") }
             }
-            Text(settings.receiver.url, style = MaterialTheme.typography.bodySmall)
-            Text(state.status, Modifier.testTag("status"), style = MaterialTheme.typography.titleMedium)
-            state.audibleReceiver?.let { receiver ->
-                val tune = state.audibleTuning ?: settings.tuning
-                Text("Listening: ${receiver.name} · ${formatKhz(tune.frequencyHz)} kHz ${tune.mode.name}",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            state.retainedReceiver?.let { Text("Retained: ${it.name}", style = MaterialTheme.typography.bodySmall) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReplacementTextField(value = frequency, onValueChange = { frequency = it },
                     label = { Text("Frequency (kHz)") }, singleLine = true,
@@ -115,19 +147,6 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(10.dp).background(when {
-                    state.transitioning -> Color(0xFFFF9800)
-                    state.running -> Color(0xFF2196F3)
-                    else -> Color.Gray
-                }, CircleShape).testTag("tuningIndicator").semantics {
-                    contentDescription = if (state.transitioning) "Radio transitioning" else if (state.running) "Radio settled" else "Radio stopped"
-                })
-                Text("Tuned: ${formatKhz(settings.tuning.frequencyHz)} kHz", Modifier.testTag("tuned"))
-            }
-            MwFavoriteChips(settings.favorites, stations.db, state.loaded) { model.tuneToStation(it) }
-            if (settings.tuning.frequencyHz in MW_BAND_HZ) MwStationPanel(settings.tuning, stations,
-                settings.mwVisibility, settings.receiverLocation, now, state.loaded) { stationsOpen = true }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { model.step(-1) }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("stepDown")) { Text("−") }
@@ -136,67 +155,62 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                 Button(onClick = { model.step(1) }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("stepUp")) { Text("+") }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Choice("Mode", settings.tuning.mode.name, Mode.entries.map { it.name }, state.loaded,
-                    Modifier.weight(1f)) { model.setMode(Mode.entries[it]) }
+                    Modifier.weight(0.9f)) { model.setMode(Mode.entries[it]) }
                 TextButton(onClick = { model.complementMode() }, enabled = state.loaded && settings.tuning.mode in listOf(Mode.USB, Mode.LSB),
                     modifier = Modifier.width(48.dp).testTag("complementMode")
                         .semantics { contentDescription = "Swap USB and LSB" }, contentPadding = PaddingValues(4.dp)) { Text("cm") }
+                OutlinedButton(onClick = { passbandOpen = true }, enabled = state.loaded,
+                    modifier = Modifier.weight(1.1f).testTag("passband")) {
+                    Text("Passband\n${settings.tuning.passband.lowHz}…${settings.tuning.passband.highHz} Hz",
+                        style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
-            OutlinedButton(onClick = { passbandOpen = true }, enabled = state.loaded,
-                modifier = Modifier.fillMaxWidth().testTag("passband")) {
-                Text("Passband: ${settings.tuning.passband.lowHz} … ${settings.tuning.passband.highHz} Hz")
-            }
-            if (settings.tuning.mode == Mode.IQ) Text("IQ: I → left, Q → right (resampled playback, not demodulated audio or raw-IQ export). " +
-                "Disable RSSI beeps for clean I/Q playback.", style = MaterialTheme.typography.bodySmall)
+            if (settings.tuning.mode == Mode.IQ) Text("IQ: I → left, Q → right", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { if (state.running) model.stop() else model.play() }, enabled = state.loaded,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("playStop")) {
                 Text(if (state.running) "Stop" else if (state.status == "Error") "Retry" else "Play")
             }
-            val metrics = state.metrics
-            val rssi = metrics?.rssiDbm
-            Text(if (rssi == null) "RSSI: —" else String.format(Locale.ROOT, "RSSI: %.1f dBm%s", rssi,
-                if (metrics.stale) " (stale)" else ""), Modifier.testTag("rssi"), style = MaterialTheme.typography.titleLarge)
-            LinearProgressIndicator(progress = { if (rssi == null || metrics.stale) 0f
-                else ((rssi + 130) / 110).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            if (metrics != null) Text(String.format(Locale.ROOT,
-                "Source %.2f Hz · %d ch · missing frames %d · ADC overloads %d",
-                metrics.sourceRate, metrics.channels, metrics.missingFrames, metrics.adcOverflows), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { editing = model.draftLog() to true }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).testTag("logButton")) { Text("Log…") }
                 OutlinedButton(onClick = { logbookOpen = true }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).testTag("logbookButton")) { Text("Logbook (${log.size})") }
             }
-            metrics?.playback?.let { audio ->
-                if (audio.focusSilenced) Text("Temporarily silenced by other audio; resumes automatically.",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("Local underruns ${audio.radioUnderruns} · device underruns ${audio.deviceUnderruns} · dropped audio ${audio.droppedAudioMs} ms",
-                    Modifier.testTag("audioDiagnostics"), style = MaterialTheme.typography.bodySmall)
-                Text("Radio buffer ${audio.queuedAudioMs}/${audio.targetAudioMs} ms · device buffer ${audio.deviceBufferMs} ms" +
-                    if (audio.buffering) " · buffering" else "", style = MaterialTheme.typography.bodySmall)
-            }
-            state.message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("error")) }
-            state.notice?.let { Text(it, modifier = Modifier.testTag("notice")) }
-            HorizontalDivider()
-            SoundSwitch("Receiver audio", settings.sound.radioEnabled, state.loaded, "radioAudioSwitch") { model.setRadioAudio(it) }
-            SoundSwitch("RSSI beeps", settings.sound.tones.enabled, state.loaded, "rssiToneSwitch") { model.setRssiTones(it) }
-            OutlinedButton(onClick = { soundOpen = true }, enabled = state.loaded, modifier = Modifier.fillMaxWidth()) { Text("Sound settings") }
-            val retention = listOf(0, 15, 30, 60, 120, 300, 600)
-            Choice("Keep previous receiver", if (settings.keepReceiverSeconds == 0) "Off" else "${settings.keepReceiverSeconds} s",
-                retention.map { if (it == 0) "Off" else "$it s" }, state.loaded, Modifier.fillMaxWidth()) {
-                model.setKeepReceiverSeconds(retention[it])
-            }
-            Text("Switches keep the old audio playing until the new receiver is ready. Retaining it afterwards uses a second receiver slot and stream; retuning drops it.",
-                style = MaterialTheme.typography.bodySmall)
-            if (!settings.sound.radioEnabled) Text("Receiver audio muted locally; RSSI and the network stream remain active.",
+            MwFavoriteChips(settings.favorites, stations.db, state.loaded) { model.tuneToStation(it) }
+            if (settings.tuning.frequencyHz in MW_BAND_HZ) MwStationPanel(settings.tuning, stations,
+                settings.mwVisibility, settings.receiverLocation, now, state.loaded) { stationsOpen = true }
+            if (state.metrics?.playback?.focusSilenced == true) Text("Temporarily silenced by other audio; resumes automatically.",
                 style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
-            Text("Playback continues in the background and with the screen off. Stop here or in the media notification. Use the phone’s media volume.",
-                style = MaterialTheme.typography.bodySmall)
-            Text("Uncompressed audio uses about ${if (settings.tuning.mode.channels == 2) 173 else 86} MB/hour, plus overhead." +
-                if (settings.receiver.cleartext) " This receiver uses unencrypted HTTP/WS." else " This receiver uses HTTPS/WSS.",
-                style = MaterialTheme.typography.bodySmall)
+            var audioPanelOpen by rememberSaveable { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("audioPanel")
+                .clickable { audioPanelOpen = !audioPanelOpen },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (audioPanelOpen) "▾ Audio & diagnostics" else "▸ Audio & diagnostics",
+                    style = MaterialTheme.typography.titleMedium)
+            }
+            if (audioPanelOpen) {
+                SoundSwitch("Receiver audio", settings.sound.radioEnabled, state.loaded, "radioAudioSwitch") { model.setRadioAudio(it) }
+                SoundSwitch("RSSI beeps", settings.sound.tones.enabled, state.loaded, "rssiToneSwitch") { model.setRssiTones(it) }
+                OutlinedButton(onClick = { soundOpen = true }, enabled = state.loaded, modifier = Modifier.fillMaxWidth()) { Text("Sound settings") }
+                val retention = listOf(0, 15, 30, 60, 120, 300, 600)
+                Choice("Keep previous receiver", if (settings.keepReceiverSeconds == 0) "Off" else "${settings.keepReceiverSeconds} s",
+                    retention.map { if (it == 0) "Off" else "$it s" }, state.loaded, Modifier.fillMaxWidth()) {
+                    model.setKeepReceiverSeconds(retention[it])
+                }
+                state.metrics?.let { m ->
+                    Text(String.format(Locale.ROOT, "Source %.2f Hz · %d ch · missing frames %d · ADC overloads %d",
+                        m.sourceRate, m.channels, m.missingFrames, m.adcOverflows), style = MaterialTheme.typography.bodySmall)
+                    m.playback?.let { audio ->
+                        Text("Local underruns ${audio.radioUnderruns} · device underruns ${audio.deviceUnderruns} · dropped audio ${audio.droppedAudioMs} ms",
+                            Modifier.testTag("audioDiagnostics"), style = MaterialTheme.typography.bodySmall)
+                        Text("Radio buffer ${audio.queuedAudioMs}/${audio.targetAudioMs} ms · device buffer ${audio.deviceBufferMs} ms" +
+                            if (audio.buffering) " · buffering" else "", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
     }
 
@@ -261,6 +275,20 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
         if (model.setStep(it)) stepOpen = false
     }
 }
+
+private fun aboutText(settings: Settings): String = """
+Playback continues in the background and with the screen off. Stop here or in the media notification. Use the phone’s media volume.
+
+Uncompressed audio uses about ${if (settings.tuning.mode.channels == 2) 173 else 86} MB/hour, plus overhead. ${if (settings.receiver.cleartext) "This receiver uses unencrypted HTTP/WS." else "This receiver uses HTTPS/WSS."}
+
+Switching receivers keeps the old audio playing until the new receiver is ready, then crossfades. “Keep previous receiver” retains the old stream for instant switch-back; this uses a second receiver slot and doubles data use, and retuning drops it.
+
+Muting receiver audio is local: RSSI and the network stream remain active, and data use is unchanged.
+
+IQ mode plays I on the left and Q on the right channel (resampled playback, not demodulated audio or raw-IQ export). Disable RSSI beeps for clean I/Q playback.
+
+The dot beside the status is orange while the radio is transitioning (connecting, retuning, or rebuffering), blue once settled on the current setting, and grey when stopped.
+""".trim()
 
 @Composable
 internal fun Choice(label: String, selected: String, options: List<String>, enabled: Boolean,

@@ -17,6 +17,25 @@ class LogbookTest {
     private val station = MwStation(25444, "WBZ", 1030, "US", "MA", "Boston", "A", 50.0, 50.0, null,
         false, false, 42.0, -71.0, MwStation.LICENSED, mergedFacilityIds = listOf(111))
 
+    @Test fun `authorization and propagation snapshots round trip without backfilling old logs`() {
+        val old = LogCodec.decode(LogCodec.encode(entry()))
+        assertNull(old.station!!.period)
+        assertNull(old.station!!.powerKw)
+        assertNull(old.station!!.skywave)
+        val draft = entry(station = null).forStation(station)
+        val saved = LogCodec.decode(LogCodec.encode(draft))
+        assertEquals(draft, saved)
+        assertEquals(MwPeriod.NIGHT, saved.station!!.period)
+        assertEquals(50.0, saved.station!!.powerKw)
+        assertNotNull(saved.station!!.skywave)
+        assertEquals(listOf("NIGHT", "50.000", saved.station!!.skywave.toString()), LogCsv.row(saved).takeLast(3))
+        assertEquals(listOf("", "", ""), LogCsv.row(old).takeLast(3))
+        val unlocated = entry().copy(receiverLocation = null).forStation(station)
+        assertEquals(MwPeriod.NIGHT, unlocated.station!!.period)
+        assertEquals(50.0, unlocated.station!!.powerKw)
+        assertNull(unlocated.station!!.skywave)
+    }
+
     @Test fun `station log action uses latest timestamp including aliases regardless of confidence`() {
         val old = entry()
         val latest = entry("new").copy(utc = old.utc.plusSeconds(60), confidence = LogConfidence.UNIDENTIFIED,

@@ -2,6 +2,10 @@
 
 Minimal native Android KiwiSDR client. Design and scope: [PROPOSAL.md](PROPOSAL.md).
 
+## Interface (0.7.2)
+
+The status card consolidates playback, tuning and RSSI. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank.
+
 ## Listening
 
 Select a receiver (edit the list under **Servers**), enter a frequency in **kHz**, and press **Tune**. Use **−/+** with a configurable whole-Hz step. Select AM, USB, LSB, CW, SAM, SAU, SAL, SAS, IQ, or CWN, then **Play**. **Passband** edits signed lower/upper Hz cuts, remembered independently per mode. **lf/lr** beside Tune recall the previous frequency/receiver; **cm** beside Mode swaps USB↔LSB. The frequency dot is orange while transitioning, blue when estimated settled, and grey when stopped. Ordinary retunes keep audio flowing and send commands immediately; remaining playback fades/crossfades are 20 ms. Media volume is controlled by the phone. **Stop** disconnects and releases the receiver slot.
@@ -22,11 +26,11 @@ Set each receiver's antenna location under **Servers → Edit** (or fetch it fro
 
 ## Logbook
 
-**Log…** records the time (UTC), receiver, frequency, mode, passband, RSSI with its 10-second range, the station (chosen from the in-passband MW candidates or typed), identification confidence, and notes. The MW dialog's **+ log / ✓ log** action creates a station-selected draft or edits its latest entry without retuning. **Logbook** lists, searches, edits, and tunes back to entries, and exports CSV through the system save dialog. See [docs/LOGBOOK.md](docs/LOGBOOK.md).
+**Log…** records the time (UTC), receiver, frequency, mode, passband, RSSI with its 10-second range, the station (chosen from the in-passband MW candidates or typed), identification confidence, and notes. The MW dialog's **✎ / ✓** action creates a station-selected draft or edits its latest entry without retuning. **Logbook** lists, searches, edits, and tunes back to entries, and exports CSV through the system save dialog. See [docs/LOGBOOK.md](docs/LOGBOOK.md).
 
 ## Audible RSSI
 
-Enable **RSSI beeps** and disable **Receiver audio** for tone-only cable troubleshooting. Default pitch rises one octave per 10 dB. **Sound settings** offers editable dBm-to-note points, musical scales/root/custom intervals, beep and receiver gains, timing/fades, smoothing, hysteresis, and sine/triangle waveforms. **RSSI → C5** centers the map on the current reading. Settings persist and changes apply without reconnecting.
+Expand **Audio & diagnostics**, enable **RSSI beeps**, and disable **Receiver audio** for tone-only cable troubleshooting. Default pitch rises one octave per 10 dB. **Sound settings** offers editable dBm-to-note points, musical scales/root/custom intervals, beep and receiver gains, timing/fades, smoothing, hysteresis, and sine/triangle waveforms. **RSSI → C5** centers the map on the current reading. Settings persist and changes apply without reconnecting.
 
 A **dip/peak latch** captures one-sample received RSSI excursions before smoothing. Defaults: both directions, 1 dB threshold, 1-second hold starting at the first beep. Both extremes alternate; mode/threshold/hold are configurable in Sound settings. Pitch quantization and mapping limits still apply.
 

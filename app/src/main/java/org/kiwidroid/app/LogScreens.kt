@@ -14,7 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
 import java.util.Locale
 import org.kiwidroid.core.*
@@ -112,7 +116,7 @@ internal fun LogEditor(entry: LogEntry, isNew: Boolean, candidates: List<Pair<Mw
                         else LoggedStation(null, null, other.trim())
                     else -> shown.first { stationKey(it.first) == selected }.let { (s, r) ->
                         // Keep the original snapshot when editing an entry whose station is unchanged.
-                        if (logged != null && logged.matches(s)) logged else LoggedStation.of(s, r)
+                        if (logged != null && logged.matches(s)) logged else LoggedStation.of(s, r, entry.utc)
                     }
                 }
                 onSave(entry.copy(station = station, confidence = if (station == null) LogConfidence.UNIDENTIFIED else confidence,
@@ -154,29 +158,33 @@ internal fun LogbookDialog(entries: List<LogEntry>, onDismiss: () -> Unit, onEdi
                 e.notes, e.receiverName, formatLogTime(e.utc)).any { q in it.lowercase(Locale.ROOT) }
         }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Logbook") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.97f), title = { Text("Logbook") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(logStats(entries), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("logStats"))
             ReplacementTextField(query, { query = it }, label = { Text("Search kHz, station, place, notes") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("logSearch"))
             if (entries.isEmpty()) Text("No entries yet. Use Log while listening to record what you hear.",
                 style = MaterialTheme.typography.bodySmall)
+            Text("UTC · C confirmed · T tentative · ? unidentified", style = MaterialTheme.typography.labelSmall)
             LazyColumn(Modifier.heightIn(max = 400.dp)) {
                 items(shown, key = { it.id }) { e ->
-                    Column(Modifier.fillMaxWidth().clickable { onEdit(e) }.padding(vertical = 6.dp).testTag("logEntry")) {
-                        Text("${formatLogTime(e.utc)} · ${formatKhz(e.frequencyHz)} kHz ${e.mode.name}", style = MaterialTheme.typography.titleSmall)
-                        val station = e.station
-                        Text(listOfNotNull(station?.let { s -> listOf(s.call, s.place).filter { it.isNotEmpty() }.joinToString(" ") }
-                            ?: "Unidentified", e.confidence.label.takeIf { station != null },
-                            station?.distanceKm?.let { km -> formatDistance(km) + (station.bearingDeg?.let { " " + compassPoint(it) } ?: "") })
-                            .joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                        Text("${rssiSummary(e)} · ${e.receiverName}", style = MaterialTheme.typography.bodySmall)
-                        if (e.notes.isNotEmpty()) Text(e.notes, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { onTune(e) }, modifier = Modifier.testTag("logTune")) { Text("Tune") }
-                            TextButton(onClick = { onEdit(e) }, modifier = Modifier.testTag("logEdit")) { Text("Edit") }
+                    Column(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().clickable { onEdit(e) }.padding(vertical = 8.dp).testTag("logEntry").semantics {
+                            contentDescription = "Edit ${e.station?.call ?: "unidentified"}, ${e.confidence.label}, ${formatLogTime(e.utc)}"
+                        }) {
+                            StationData(logStationData(e), tag = "logStationData")
+                            if (e.notes.isNotEmpty()) Text(e.notes, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            IconButton(onClick = { onEdit(e) }, modifier = Modifier.semantics { contentDescription = "Edit log entry" }) { Text("✎") }
+                            IconButton(onClick = { onTune(e) }, modifier = Modifier.testTag("logTune").semantics {
+                                contentDescription = "Tune ${formatKhz(e.frequencyHz)} kHz ${e.station?.call.orEmpty()}"
+                            }) { Text("▶") }
                         }
                     }
+                    HorizontalDivider()
                 }
             }
         }

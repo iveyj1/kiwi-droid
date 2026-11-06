@@ -63,12 +63,12 @@ class LogbookScreenTest {
             // Edit, then delete with the two-tap confirmation.
             rule.onNodeWithTag("logbookButton").performScrollTo().performClick()
             rule.onNodeWithTag("logSearch").performTextReplacement(marker)
-            rule.onNodeWithTag("logEdit").performClick()
+            rule.onNodeWithTag("logEntry").performClick()
             rule.onNodeWithTag("logNotes").performScrollTo().performTextReplacement("$marker edited")
             rule.onNodeWithTag("logSave").performClick()
             rule.waitUntil(5000) { ours().singleOrNull()?.notes == "$marker edited" }
             rule.onNodeWithTag("logSearch").performTextReplacement(marker)
-            rule.onNodeWithTag("logEdit").performClick()
+            rule.onNodeWithTag("logEntry").performClick()
             rule.onNodeWithTag("logDelete").performScrollTo().performClick()
             rule.onNodeWithText("Tap again to delete").performClick()
             rule.waitUntil(5000) { ours().isEmpty() }

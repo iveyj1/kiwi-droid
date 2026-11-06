@@ -32,14 +32,14 @@ class MwStationScreenTest {
             rule.onNodeWithTag("mwStations").assertDoesNotExist()
             rule.onNodeWithTag("frequency").performTextReplacement("1030")
             rule.onNodeWithText("Tune").performClick()
-            rule.onNodeWithTag("mwChannel").performScrollTo().assertTextContains("1030 kHz: WBZ Boston", substring = true)
+            rule.onNodeWithTag("mwChannel").performScrollTo().assertTextContains("1030 kHz WBZ", substring = true)
 
             instrumentation.runOnMainSync { radio.setMode(Mode.CW); radio.tune("1000.000") }
             rule.onNodeWithTag("mwStations").performScrollTo().performClick()
             rule.onNodeWithTag("mwSearch").performTextReplacement("WBZ")
             rule.onNodeWithText("0 stations · tap to tune", substring = true).assertExists()
             rule.onNodeWithTag("mwScopeAll").performClick()
-            rule.onNodeWithText("1030 WBZ").performClick()
+            rule.onNodeWithText("1030 kHz WBZ").performClick()
             rule.onNodeWithTag("tuned").assertTextEquals("Tuned: 1030.000 kHz")
             rule.onNodeWithText("Mode: AM ▾").assertExists()
             rule.onNodeWithTag("mwSearch").assertDoesNotExist()
@@ -50,11 +50,11 @@ class MwStationScreenTest {
             // WLBE is licensed on 790 kHz and holds a permit to move to 780 kHz.
             rule.onNodeWithTag("mwSearch").performTextReplacement("WLBE")
             rule.onNodeWithText("1 station · tap to tune", substring = true).assertExists()
-            rule.onNodeWithText("790 WLBE").assertExists()
-            rule.onNodeWithText("780 WLBE").assertDoesNotExist()
+            rule.onNodeWithText("790 kHz WLBE").assertExists()
+            rule.onNodeWithText("780 kHz WLBE").assertDoesNotExist()
             rule.onNodeWithTag("mwPermits").performClick()
             rule.onNodeWithText("2 stations · tap to tune", substring = true).assertExists()
-            rule.onNodeWithText("780 WLBE").assertExists()
+            rule.onNodeWithText("780 kHz WLBE").assertExists()
             rule.runOnIdle { assertTrue(radio.state.value.settings.mwIncludePermits) }
             rule.onNodeWithText("Close").performClick()
         } finally {
