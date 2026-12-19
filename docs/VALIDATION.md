@@ -1,10 +1,10 @@
 # Validation record
 
-## 0.8.0 — binaural reception (final phone suite pending unlock)
+## 0.8.0 — binaural reception
 
 - Build/lint and 143 JVM tests passed (123 core, 20 app). Core coverage includes routing, delay-line warm-up, silence on failure, shared tuning, bounded two-session ownership, clock tracking and resampler phase continuity.
 - The targeted binaural phone test passed on a development build over wireless ADB: two silent loopback receivers, Apply delay/ear swap, matching tuning commands, log A/B attribution, 15 seconds Home plus 15 seconds screen-off without underrun growth, B failure leaving A alive, and Stop cleanup.
-- Screen-off locked the phone, preventing the following handover UI test. The binaural test now uses 30 seconds Home so the existing final background test remains responsible for locking the screen. The full final suite still needs an unlocked phone; 0.8.0 is not yet published.
+- Final full phone suite: all 12 tests passed over wireless ADB on Pixel 8 Pro / Android 17. The binaural test uses 30 seconds Home so the existing final background test remains responsible for locking the screen. The final background check recorded zero radio/device underruns and zero dropped audio (520 ms target, 420 ms native buffer on this route).
 - Existing phone tests temporarily disable binaural mode and restore/persist its original preferences, allowing their SAS/IQ checks without losing user settings.
 - Automatic correlation/GPS alignment and subjective real-receiver/long-duration Bluetooth synchronization are not claimed. See [BINAURAL.md](BINAURAL.md).
 
