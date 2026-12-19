@@ -2,7 +2,7 @@
 
 Minimal native Android KiwiSDR client. Design and scope: [PROPOSAL.md](PROPOSAL.md).
 
-## Interface (0.7.4)
+## Interface (0.8.0)
 
 The status card consolidates playback, tuning and RSSI. Status and Tuned remain single-line during receiver switches; setup shows **Connecting…** without an extra Listening row. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank. Entry actions sit at the top right instead of below the data: station actions are under **⋮**, log entries retain **▶** for tuning, and tapping a log edits it.
 
@@ -15,6 +15,10 @@ RSSI comes from incoming SND frames; there is no waterfall connection. Settings 
 Playback continues when you switch apps, dismiss the activity, or turn the screen off. A media notification/lock-screen control shows the receiver and frequency; **Stop** releases the connection. Temporary audio-focus interruptions (such as notifications) silence both radio and beeps, then automatically restore them when focus returns, without reconnecting. Permanent focus loss or headphone disconnection still stops playback. A media playback foreground service owns audio/network resources; CPU and Wi-Fi locks are held only while listening. Background streaming consumes battery and data. Playback never automatically resumes after a process kill or reboot.
 
 Supports no-password receivers, 0–30 MHz tuning, and uncompressed audio (~86 MB/hour mono, ~173 MB/hour SAS/IQ, before overhead). LAN entries require the appropriate Wi-Fi/VPN. HTTP/WS is explicitly permitted and unencrypted; HTTPS/WSS retains normal certificate validation and is never downgraded. No redirects or automatic reconnects. MediaSession notifications are exempt from Android 13's notification runtime permission; no permission prompt is needed for these playback controls.
+
+## Binaural reception
+
+**Audio & diagnostics → Binaural reception** enables two mono receivers on the same tuning: A left, B right, with ear swap, separate levels/RSSI, manual ±2000 ms alignment delay and bounded clock-drift tracking. SAS/IQ are excluded. A failed ear stays silent; retention is suspended. Use Log A/Log B for separate receiver attribution. Automatic correlation/GPS alignment is not implemented. See [docs/BINAURAL.md](docs/BINAURAL.md).
 
 ## MW stations
 

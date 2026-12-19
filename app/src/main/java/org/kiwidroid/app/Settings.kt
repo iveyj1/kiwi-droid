@@ -17,6 +17,9 @@ data class Settings(
     val stepHz: Long = 100,
     val keepReceiverSeconds: Int = 0,
     val sound: SoundSettings = SoundSettings(),
+    val binauralEnabled: Boolean = false,
+    val binauralReceiverUrl: String? = null,
+    val binauralControls: BinauralControls = BinauralControls(),
     /** Show US construction permits (not yet on air) alongside licensed and notified MW stations. */
     val mwIncludePermits: Boolean = false,
     /** Show stations the FCC lists as licensed but silent. */
@@ -34,6 +37,12 @@ data class Settings(
         require(selected in receivers.indices)
         require(stepHz in 1..MAX_FREQUENCY_HZ)
         require(keepReceiverSeconds in 0..600) { "Receiver retention must be 0–600 seconds" }
+        if (binauralEnabled) {
+            require(tuning.mode != Mode.SAS && tuning.mode != Mode.IQ) { "Disable binaural reception before selecting SAS/IQ" }
+            require(receivers.any { it.locationKey == binauralReceiverUrl && it.baseUrl != receivers[selected].baseUrl }) {
+                "Binaural mode needs a different receiver B; disable it before removing that receiver"
+            }
+        }
         require(receivers.map { it.baseUrl }.distinct().size == receivers.size) { "Receiver URL already exists" }
         require(favorites.size <= MAX_FAVORITES) { "At most $MAX_FAVORITES favorites" }
         require(favorites.map { it.facilityId to it.khz }.distinct().size == favorites.size) { "Duplicate favorite" }
@@ -41,6 +50,7 @@ data class Settings(
     }
     val receiver get() = receivers[selected]
     val receiverLocation: GeoPoint? get() = locationOf(receiver)
+    val binauralReceiver: Receiver? get() = receivers.find { it.locationKey == binauralReceiverUrl }
     fun locationOf(receiver: Receiver): GeoPoint? = receiverLocations[receiver.locationKey]
 
     val mwVisibility: MwVisibility get() = MwVisibility(mwIncludePermits, mwIncludeSilent, mwIncludeUnverified, mwHidden)
@@ -72,6 +82,12 @@ internal object SettingsCodec {
         })
         put("stepHz", settings.stepHz)
         put("keepReceiverSeconds", settings.keepReceiverSeconds)
+        put("binauralEnabled", settings.binauralEnabled)
+        settings.binauralReceiverUrl?.let { put("binauralReceiverUrl", it) }
+        put("binauralDelayMs", settings.binauralControls.delayMs)
+        put("binauralSwap", settings.binauralControls.swap)
+        put("binauralVolumeA", settings.binauralControls.volumeA)
+        put("binauralVolumeB", settings.binauralControls.volumeB)
         put("mwIncludePermits", settings.mwIncludePermits)
         put("receiverLocations", buildJsonObject {
             settings.receiverLocations.forEach { (url, point) -> put(url, buildJsonObject {
@@ -115,6 +131,11 @@ internal object SettingsCodec {
                     it.jsonObject.getValue("url").jsonPrimitive.content)
             },
             selected = obj.getValue("selected").jsonPrimitive.int,
+            binauralEnabled = obj["binauralEnabled"]?.jsonPrimitive?.boolean ?: false,
+            binauralReceiverUrl = obj["binauralReceiverUrl"]?.jsonPrimitive?.content,
+            binauralControls = BinauralControls(obj["binauralDelayMs"]?.jsonPrimitive?.int ?: 0,
+                obj["binauralSwap"]?.jsonPrimitive?.boolean ?: false,
+                obj["binauralVolumeA"]?.jsonPrimitive?.int ?: 100, obj["binauralVolumeB"]?.jsonPrimitive?.int ?: 100),
             tuning = Tuning(obj.getValue("frequencyHz").jsonPrimitive.long,
                 Mode.valueOf(obj.getValue("mode").jsonPrimitive.content),
                 passbands = Mode.entries.associateWith { mode ->

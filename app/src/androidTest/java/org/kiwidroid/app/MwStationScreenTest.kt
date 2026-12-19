@@ -12,6 +12,7 @@ import org.kiwidroid.core.formatKhz
 
 /** Offline: bundled FCC table only; never presses Play or contacts any receiver. */
 class MwStationScreenTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun mwPanelOnlyInBandAndStationSelectionTunes() {

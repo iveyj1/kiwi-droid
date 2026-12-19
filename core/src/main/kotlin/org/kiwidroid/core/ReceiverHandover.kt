@@ -13,6 +13,7 @@ data class ReceiverSelection(val receiver: Receiver, val tuning: Tuning, val kee
 data class ReceiverPlayback(
     val receiver: Receiver?, val tuning: Tuning?, val metrics: SessionMetrics?,
     val connecting: Receiver? = null, val retained: Receiver? = null, val error: String? = null,
+    val binaural: BinauralPlayback? = null,
 )
 
 /** Serializes connection ownership. Cancellation joins each socket before its replacement is opened. */

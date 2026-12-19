@@ -27,6 +27,7 @@ import org.kiwidroid.core.*
 
 /** Two silent local receivers, real shared AudioTrack, no live receiver slots. */
 class HandoverPlaybackTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private class ReceiverStub : AutoCloseable {
         val server = MockWebServer()
@@ -34,11 +35,13 @@ class HandoverPlaybackTest {
         val closed = AtomicBoolean(false)
         val socket = AtomicReference<WebSocket?>()
         val seq = AtomicInteger()
+        val commands = java.util.concurrent.ConcurrentLinkedQueue<String>()
         private val executor = Executors.newSingleThreadScheduledExecutor()
         init {
             server.enqueue(MockResponse().setBody("""{"ts":123}"""))
             server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
                 override fun onMessage(ws: WebSocket, text: String) {
+                    commands.add(text)
                     if (text.startsWith("SET auth")) ws.send("MSG badp=0 audio_rate=12000 sample_rate=12000")
                     if (text == "SET compression=0") socket.set(ws)
                 }
@@ -54,6 +57,76 @@ class HandoverPlaybackTest {
             }, 0, 40, TimeUnit.MILLISECONDS)
         }
         override fun close() { executor.shutdownNow(); runCatching { socket.get()?.close(1000, "Done") }; server.close() }
+    }
+
+    @Test fun binauralSharesTuningSurvivesBackgroundAndKeepsFailedEarSilent() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val radio = (instrumentation.targetContext.applicationContext as KiwiApplication).radio
+        await { radio.state.value.loaded }
+        val original = radio.state.value.settings
+        val device = UiDevice.getInstance(instrumentation)
+        var added = 0
+        ReceiverStub().use { a -> ReceiverStub().use { b ->
+            val urlA = a.server.url("/").toString()
+            val urlB = b.server.url("/").toString()
+            try {
+                instrumentation.runOnMainSync {
+                    radio.stop()
+                    assertTrue(radio.saveReceiver(null, "Binaural A", urlA)); added++
+                    assertTrue(radio.saveReceiver(null, "Binaural B", urlB)); added++
+                    radio.selectReceiver(original.receivers.size)
+                    radio.setMode(Mode.AM); radio.tune("950")
+                    radio.setSound(SoundSettings(tones = RssiToneSettings(enabled = true, volumePercent = 0)))
+                    radio.setKeepReceiverSeconds(600)
+                    assertTrue(radio.configureBinaural(true, radio.state.value.settings.receivers.last().locationKey, BinauralControls()))
+                    radio.play()
+                }
+                await { radio.state.value.binaural?.readyA == true && radio.state.value.binaural?.readyB == true && !radio.state.value.transitioning }
+                assertNull(radio.state.value.retainedReceiver)
+                assertEquals(a.server.url("/").toString(), radio.draftLog().receiverUrl)
+                assertEquals(b.server.url("/").toString(), radio.draftLog(true).receiverUrl)
+                assertNotNull(radio.draftLog(true).rssiDbm)
+                rule.onNodeWithTag("audioPanel").performScrollTo().performClick()
+                rule.onNodeWithTag("binauralSettings").performScrollTo().performClick()
+                rule.onNodeWithTag("binauralDelay").performTextReplacement("25")
+                rule.onNodeWithTag("binauralSwap").performScrollTo().performClick()
+                rule.onNodeWithTag("binauralApply").performClick()
+                await { radio.state.value.settings.binauralControls == BinauralControls(25, true) }
+                rule.onNodeWithText("Close").performClick()
+                instrumentation.runOnMainSync {
+                    assertFalse(radio.setMode(Mode.IQ))
+                    assertTrue(radio.setMode(Mode.USB)); radio.tune("960")
+                }
+                val command = radio.state.value.settings.tuning.command()
+                await { a.commands.contains(command) && b.commands.contains(command) && !radio.state.value.transitioning }
+                assertEquals(2, a.server.requestCount); assertEquals(2, b.server.requestCount)
+                val baselineA = radio.state.value.metrics!!.playback!!
+                val baselineB = radio.state.value.binaural!!.metricsB!!.playback!!
+                // Keep this test unlocked for the following UI tests; the final background test owns screen-off.
+                device.pressHome(); SystemClock.sleep(30_000)
+                assertTrue(radio.state.value.running)
+                assertEquals(baselineA.radioUnderruns, radio.state.value.metrics!!.playback!!.radioUnderruns)
+                assertEquals(baselineB.radioUnderruns, radio.state.value.binaural!!.metricsB!!.playback!!.radioUnderruns)
+                assertEquals(baselineA.deviceUnderruns, radio.state.value.metrics!!.playback!!.deviceUnderruns)
+                b.socket.get()!!.close(1000, "Test failure")
+                await { radio.state.value.binaural?.errorB != null }
+                assertTrue(radio.state.value.binaural!!.readyA)
+                assertNull(radio.draftLog(true).rssiDbm)
+                assertEquals(2, b.server.requestCount)
+                instrumentation.runOnMainSync { radio.stop() }
+                await { a.closed.get() }
+            } finally {
+                device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard")
+                instrumentation.runOnMainSync {
+                    radio.stop()
+                    radio.configureBinaural(false, original.binauralReceiverUrl, original.binauralControls)
+                    repeat(added) { radio.removeReceiver(radio.state.value.settings.receivers.lastIndex) }
+                    radio.selectReceiver(original.selected)
+                    radio.setMode(Mode.AM); radio.tune(formatKhz(original.tuning.frequencyHz)); radio.setMode(original.tuning.mode)
+                    radio.setKeepReceiverSeconds(original.keepReceiverSeconds); radio.setSound(original.sound)
+                }
+            }
+        } }
     }
 
     @Test fun transferRetainsAudioAndSwitchbackReusesConnectionUntilRetuning() {

@@ -14,6 +14,7 @@ import org.kiwidroid.core.formatKhz
 
 /** Offline: never presses Play. Removes only the entries it creates; the user's own log is left alone. */
 class LogbookScreenTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun logEditTuneAndDeleteAnEntry() {

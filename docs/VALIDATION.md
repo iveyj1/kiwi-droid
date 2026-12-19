@@ -1,5 +1,14 @@
 # Validation record
 
+## 0.8.0 — binaural reception (final phone suite pending unlock)
+
+- Build/lint and 143 JVM tests passed (123 core, 20 app). Core coverage includes routing, delay-line warm-up, silence on failure, shared tuning, bounded two-session ownership, clock tracking and resampler phase continuity.
+- The targeted binaural phone test passed on a development build over wireless ADB: two silent loopback receivers, Apply delay/ear swap, matching tuning commands, log A/B attribution, 15 seconds Home plus 15 seconds screen-off without underrun growth, B failure leaving A alive, and Stop cleanup.
+- Screen-off locked the phone, preventing the following handover UI test. The binaural test now uses 30 seconds Home so the existing final background test remains responsible for locking the screen. The full final suite still needs an unlocked phone; 0.8.0 is not yet published.
+- Existing phone tests temporarily disable binaural mode and restore/persist its original preferences, allowing their SAS/IQ checks without losing user settings.
+- Automatic correlation/GPS alignment and subjective real-receiver/long-duration Bluetooth synchronization are not claimed. See [BINAURAL.md](BINAURAL.md).
+
+
 ## 0.7.4 — single-line tuning/status during switching
 
 - Tuned and status text are constrained to one line; handover says Connecting… and no longer inserts an extra Listening row. Audio handover and RSSI/log attribution are unchanged.

@@ -5,6 +5,20 @@ import kotlinx.serialization.json.*
 import org.kiwidroid.core.*
 
 class SettingsTest {
+    @Test fun `binaural controls persist and old settings remain single receiver`() {
+        val a = Receiver("A", "http://a.invalid")
+        val b = Receiver("B", "http://b.invalid")
+        val settings = Settings(receivers = listOf(a, b), binauralEnabled = true,
+            binauralReceiverUrl = b.locationKey, binauralControls = BinauralControls(-123, true, 70, 80))
+        assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+        val old = JsonObject(Json.parseToJsonElement(SettingsCodec.encode(settings)).jsonObject.filterKeys { !it.startsWith("binaural") })
+        assertFalse(SettingsCodec.decode(old.toString()).binauralEnabled)
+        assertFailsWith<IllegalArgumentException> { settings.copy(binauralReceiverUrl = a.locationKey) }
+        assertFailsWith<IllegalArgumentException> { settings.copy(tuning = Tuning(mode = Mode.IQ)) }
+        assertFailsWith<IllegalArgumentException> { settings.copy(tuning = Tuning(mode = Mode.SAS)) }
+        assertFailsWith<IllegalArgumentException> { settings.copy(receivers = listOf(a)) }
+    }
+
     @Test fun `receiver retention persists defaults off and rejects unbounded connections`() {
         val settings = Settings(keepReceiverSeconds = 120)
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))

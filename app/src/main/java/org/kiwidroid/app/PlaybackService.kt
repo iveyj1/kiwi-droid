@@ -19,6 +19,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filter
+import org.kiwidroid.core.BinauralReception
+import org.kiwidroid.core.BinauralSelection
+import org.kiwidroid.core.ReceiverPlayback
+import org.kiwidroid.core.SessionMetrics
 import java.util.concurrent.atomic.AtomicReference
 import org.kiwidroid.core.ReceiverMixer
 import org.kiwidroid.core.ReceiverHandover
@@ -86,15 +91,23 @@ class PlaybackService : Service() {
                         output.start(12000.0)
                         val mixer = ReceiverMixer(output.outputBufferFrames) { radio.state.value.settings.sound }
                         renderer.set(mixer)
-                        ReceiverHandover(mixer).run(radio.state.map {
-                            ReceiverSelection(it.settings.receiver, it.settings.tuning, it.settings.keepReceiverSeconds)
-                        }, output::checkHealth) { playback ->
+                        val publish: (ReceiverPlayback) -> Unit = { playback ->
                             val device = output.playbackDiagnostics()
-                            val metrics = playback.metrics?.let { m -> m.copy(playback = m.playback?.copy(
+                            fun withDevice(m: SessionMetrics?) = m?.copy(playback = m.playback?.copy(
                                 deviceUnderruns = device?.deviceUnderruns ?: 0,
                                 deviceBufferMs = device?.deviceBufferMs ?: 0,
-                                focusSilenced = device?.focusSilenced ?: false)) }
-                            radio.playbackChanged(playback.copy(metrics = metrics))
+                                focusSilenced = device?.focusSilenced ?: false))
+                            radio.playbackChanged(playback.copy(metrics = withDevice(playback.metrics),
+                                binaural = playback.binaural?.let { it.copy(metricsB = withDevice(it.metricsB)) }))
+                        }
+                        radio.state.map { it.settings.binauralEnabled }.distinctUntilChanged().collectLatest { dual ->
+                            if (dual) BinauralReception(mixer).run(radio.state.filter { it.settings.binauralEnabled }.map {
+                                BinauralSelection(it.settings.receiver, checkNotNull(it.settings.binauralReceiver),
+                                    it.settings.tuning, it.settings.binauralControls)
+                            }, output::checkHealth, publish)
+                            else ReceiverHandover(mixer).run(radio.state.filter { !it.settings.binauralEnabled }.map {
+                                ReceiverSelection(it.settings.receiver, it.settings.tuning, it.settings.keepReceiverSeconds)
+                            }, output::checkHealth, publish)
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
@@ -127,7 +140,8 @@ class PlaybackService : Service() {
     private data class Summary(val receiver: String, val tune: String, val status: String)
     private fun summary(): Summary = radio.state.value.let {
         val tune = it.audibleTuning ?: it.settings.tuning
-        Summary((it.audibleReceiver ?: it.settings.receiver).name,
+        Summary(if (it.settings.binauralEnabled) "${it.settings.receiver.name} / ${it.settings.binauralReceiver?.name}" else
+            (it.audibleReceiver ?: it.settings.receiver).name,
             "${formatKhz(tune.frequencyHz)} kHz · ${tune.mode.name}", it.status)
     }
 

@@ -4,6 +4,11 @@ package org.kiwidroid.core
 class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> SoundSettings) {
     private val inputs = mutableListOf<Input>()
     private var selected: Input? = null
+    private var dual = false
+    private var pairA: Input? = null
+    private var pairB: Input? = null
+    private var pairStarted = false
+    private val binaural = BinauralPcm()
     private var fading: Input? = null
     private var fadeFrame = 0
     private val fadeLength = Protocol.OUTPUT_RATE / 50 // 20 ms
@@ -13,6 +18,10 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
         private var converter: StereoPcmResampler? = null
         private var tones = RssiToneSynth()
         private var reading: RssiReading? = null
+        private val clockTracker = ClockTracker()
+        @Volatile var correctionPpm = 0.0
+            private set
+        @Volatile internal var trackClock = false
         @Volatile private var lastReceived = 0L
         @Volatile private var started = false
         @Volatile private var closed = false
@@ -20,16 +29,23 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
         @Synchronized override fun start(sourceRate: Double) { converter = StereoPcmResampler(sourceRate); started = true }
         @Synchronized override fun offer(samples: ShortArray, channels: Int) {
             if (closed) return
+            require(!trackClock || channels == 1) { "Binaural reception requires mono audio" }
             val converter = checkNotNull(converter)
             if (converter.inputChannels != channels) buffer.clear()
-            buffer.offer(converter.convert(samples, channels))
+            buffer.offer(converter.convert(samples, channels, correctionPpm))
             lastReceived = now()
         }
         @Synchronized override fun observeRssi(rssiDbm: Double) {
             reading = RssiReading(rssiDbm, now())
             tones.observe(checkNotNull(reading), settings().tones)
         }
-        @Synchronized internal fun radio(count: Int): ShortArray = buffer.render(count)
+        @Synchronized internal fun radio(count: Int): ShortArray {
+            val diagnostic = buffer.diagnostics()
+            if (!trackClock || !ready) { clockTracker.reset(); correctionPpm = 0.0 }
+            else correctionPpm = clockTracker.observe(diagnostic.queuedAudioMs, count)
+            return buffer.render(count)
+        }
+        @Synchronized fun realign() { buffer.clear(); clockTracker.reset(); correctionPpm = 0.0; retuned() }
         @Synchronized internal fun tone(count: Int): ShortArray = tones.render(count, settings().tones, now())
         @Synchronized internal fun resetTone() {
             tones = RssiToneSynth()
@@ -46,8 +62,10 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
     }
 
     val transitioning: Boolean @Synchronized get() = fading != null
+    val binauralReady: Boolean @Synchronized get() = dual && pairStarted && binaural.warmed
 
     @Synchronized fun select(input: Input) {
+        clearBinaural()
         require(input in inputs)
         if (selected === input) return
         val reversing = fading === input
@@ -57,7 +75,24 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
         selected = input
     }
 
+    @Synchronized fun setBinaural(a: Input?, b: Input?, controls: BinauralControls, reset: Boolean = false) {
+        require(a == null || a in inputs)
+        require(b == null || b in inputs)
+        require(a == null || a !== b)
+        if (!dual || reset) pairStarted = false
+        binaural.configure(controls, reset || !dual)
+        dual = true; pairA = a; pairB = b; selected = null; fading = null
+        a?.trackClock = true; b?.trackClock = true
+    }
+
+    @Synchronized fun clearBinaural() {
+        dual = false; pairA = null; pairB = null; pairStarted = false
+        inputs.forEach { it.trackClock = false }
+    }
+
     @Synchronized fun remove(input: Input) {
+        if (pairA === input) pairA = null
+        if (pairB === input) pairB = null
         inputs.remove(input)
         if (selected === input) selected = null
         if (fading === input) fading = null
@@ -66,6 +101,16 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
 
     @Synchronized fun render(count: Int): ShortArray {
         val blocks = inputs.associateWith { it.radio(count) }
+        if (dual) {
+            val a = pairA; val b = pairB
+            val goodA = a?.ready == true; val goodB = b?.ready == true
+            if (!pairStarted && (a == null || goodA) && (b == null || goodB)) pairStarted = true
+            if (!pairStarted) return ShortArray(count * 2)
+            val sound = settings()
+            fun audio(input: Input?, good: Boolean) = if (input != null && good)
+                mixStereoSound(checkNotNull(blocks[input]), input.tone(count), sound) else ShortArray(count * 2)
+            return binaural.render(audio(a, goodA), audio(b, goodB), goodA, goodB)
+        }
         val current = selected ?: return ShortArray(count * 2)
         val sound = settings()
         val pcm = mixStereoSound(checkNotNull(blocks[current]), current.tone(count), sound)

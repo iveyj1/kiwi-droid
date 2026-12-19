@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AudioFocusTest {
+    @get:org.junit.Rule val singleReceiver = SingleReceiverModeRule()
     @Test fun transientLossReturnsButPermanentLossStops() {
         var stops = 0
         val focus = AudioFocus(InstrumentationRegistry.getInstrumentation().targetContext) { stops++ }

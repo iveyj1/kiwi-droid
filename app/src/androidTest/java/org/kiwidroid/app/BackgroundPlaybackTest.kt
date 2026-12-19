@@ -33,6 +33,7 @@ import org.kiwidroid.core.RssiToneSettings
 
 /** Loopback receiver + real AudioTrack. No radio slots or audible test tones. */
 class BackgroundPlaybackTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun screenOffKeepsStreamingAndNotificationStopReleasesSession() {

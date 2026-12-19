@@ -28,13 +28,16 @@ data class RadioUiState(
     val audibleReceiver: Receiver? = null,
     val audibleTuning: Tuning? = null,
     val retainedReceiver: Receiver? = null,
+    val binaural: BinauralPlayback? = null,
     val previousFrequencyHz: Long? = null,
     val previousReceiverUrl: String? = null,
 ) {
     val transitioning: Boolean get() = running && (
         audibleReceiver?.baseUrl != settings.receiver.baseUrl || audibleTuning?.command() != settings.tuning.command() ||
             metrics == null || metrics.tuningCommand != settings.tuning.command() || metrics.settling || metrics.stale ||
-            metrics.playback?.buffering == true)
+            metrics.playback?.buffering == true || (settings.binauralEnabled &&
+                (binaural?.readyB != true || binaural.warming || binaural.metricsB?.settling != false ||
+                    binaural.metricsB?.tuningCommand != settings.tuning.command())))
 }
 
 /** Process-scoped controls/settings; playback resources belong exclusively to PlaybackService. */
@@ -97,11 +100,33 @@ class RadioController(private val application: Application) {
         mutableRequests.value = null
         rssiWindow.clear()
         mutableState.update { it.copy(running = false, status = reason, metrics = null,
-            audibleReceiver = null, audibleTuning = null, retainedReceiver = null) }
+            audibleReceiver = null, audibleTuning = null, retainedReceiver = null, binaural = null) }
     }
 
     internal fun playbackChanged(playback: ReceiverPlayback) {
         if (!state.value.running) return
+        if (state.value.settings.binauralEnabled && playback.binaural == null) return
+        playback.binaural?.let { dual ->
+            val settings = state.value.settings
+            if (!settings.binauralEnabled || dual.receiverA != settings.receiver ||
+                dual.receiverB != settings.binauralReceiver || playback.tuning?.command() != settings.tuning.command()) return
+        }
+        if (playback.binaural != null && playback.error == null) {
+            val dual = checkNotNull(playback.binaural)
+            val old = state.value
+            if (old.audibleReceiver != playback.receiver || old.audibleTuning?.command() != playback.tuning?.command()) rssiWindow.clear()
+            playback.metrics?.takeIf { !it.stale && !it.settling && it.tuningCommand == playback.tuning?.command() }
+                ?.rssiDbm?.let { rssiWindow.add(SystemClock.elapsedRealtime(), it) }
+            mutableState.update { it.copy(audibleReceiver = playback.receiver, audibleTuning = playback.tuning,
+                metrics = playback.metrics, retainedReceiver = null, binaural = dual,
+                status = when {
+                    dual.errorA != null -> "Binaural · A offline"
+                    dual.errorB != null -> "Binaural · B offline"
+                    dual.readyA && dual.readyB -> if (dual.warming) "Aligning…" else "Binaural"
+                    else -> "Connecting…"
+                }) }
+            return
+        }
         if (playback.receiver == null && playback.connecting == null && playback.error != null) {
             requests.value?.let { failed(it, checkNotNull(playback.error)) }
             return
@@ -123,7 +148,7 @@ class RadioController(private val application: Application) {
         mutableState.update { it.copy(settings = settings, metrics = metrics,
             previousReceiverUrl = if (settings.receiver.baseUrl != old.settings.receiver.baseUrl) old.settings.receiver.locationKey else it.previousReceiverUrl,
             previousFrequencyHz = if (settings.tuning.frequencyHz != old.settings.tuning.frequencyHz) old.settings.tuning.frequencyHz else it.previousFrequencyHz,
-            audibleReceiver = playback.receiver, audibleTuning = playback.tuning, retainedReceiver = playback.retained,
+            audibleReceiver = playback.receiver, audibleTuning = playback.tuning, retainedReceiver = playback.retained, binaural = null,
             status = if (playback.connecting == null && playback.receiver != null) "Playing" else "Connecting…",
             message = playback.error ?: it.message) }
     }
@@ -133,7 +158,7 @@ class RadioController(private val application: Application) {
             mutableRequests.value = null
             rssiWindow.clear()
             mutableState.update { it.copy(running = false, metrics = null, status = "Error", message = message,
-                audibleReceiver = null, audibleTuning = null, retainedReceiver = null) }
+                audibleReceiver = null, audibleTuning = null, retainedReceiver = null, binaural = null) }
         }
     }
 
@@ -141,8 +166,12 @@ class RadioController(private val application: Application) {
         check(state.value.loaded) { "Settings are still loading" }
         val previous = state.value.settings
         val next = transform(previous)
-        if (next.tuning.command() != previous.tuning.command()) rssiWindow.clear()
+        val pairChanged = next.binauralEnabled != previous.binauralEnabled ||
+            ((next.binauralEnabled || previous.binauralEnabled) &&
+                (next.receiver != previous.receiver || next.binauralReceiver != previous.binauralReceiver))
+        if (pairChanged || next.tuning.command() != previous.tuning.command()) rssiWindow.clear()
         mutableState.update { it.copy(settings = next, message = null, notice = null,
+            binaural = if (pairChanged) null else it.binaural, metrics = if (pairChanged) null else it.metrics,
             previousFrequencyHz = if (next.tuning.frequencyHz != previous.tuning.frequencyHz) previous.tuning.frequencyHz else it.previousFrequencyHz,
             previousReceiverUrl = if (next.receiver.baseUrl != previous.receiver.baseUrl) previous.receiver.locationKey else it.previousReceiverUrl) }
         saves.trySend(next)
@@ -178,7 +207,17 @@ class RadioController(private val application: Application) {
     fun tuneTo(frequencyHz: Long, mode: Mode) = change { it.copy(tuning = it.tuning.copy(frequencyHz = frequencyHz, mode = mode)) }
 
     /** Snapshot of what is being heard now; the editor adds station, confidence and notes. */
-    fun draftLog(): LogEntry {
+    fun draftLog(sideB: Boolean = false): LogEntry {
+        if (sideB) {
+            val s = state.value
+            val receiver = requireNotNull(s.settings.binauralReceiver)
+            val metrics = s.binaural?.takeIf { s.settings.binauralEnabled && it.receiverB.baseUrl == receiver.baseUrl }
+                ?.metricsB?.takeIf { !it.stale && !it.settling && it.tuningCommand == s.settings.tuning.command() }
+            return draftLog().copy(receiverName = receiver.name, receiverUrl = receiver.url,
+                receiverLocation = s.settings.locationOf(receiver), frequencyHz = s.settings.tuning.frequencyHz,
+                mode = s.settings.tuning.mode, passband = s.settings.tuning.passband,
+                rssiDbm = metrics?.rssiDbm, rssiMinDbm = null, rssiMaxDbm = null)
+        }
         val settings = state.value.settings
         val receiver = state.value.audibleReceiver ?: settings.receiver
         val tuning = state.value.audibleTuning ?: settings.tuning
@@ -218,6 +257,16 @@ class RadioController(private val application: Application) {
         it.copy(stepHz = step)
     }
     fun setKeepReceiverSeconds(seconds: Int) = change { it.copy(keepReceiverSeconds = seconds) }
+    fun configureBinaural(enabled: Boolean, receiverUrl: String?, controls: BinauralControls) = change {
+        it.copy(binauralEnabled = enabled, binauralReceiverUrl = receiverUrl, binauralControls = controls)
+    }
+    fun setBinaural(enabled: Boolean) = change {
+        val other = it.binauralReceiver?.takeIf { r -> r.baseUrl != it.receiver.baseUrl }
+            ?: it.receivers.firstOrNull { r -> r.baseUrl != it.receiver.baseUrl }
+        it.copy(binauralEnabled = enabled, binauralReceiverUrl = other?.locationKey)
+    }
+    fun setBinauralReceiver(url: String) = change { it.copy(binauralReceiverUrl = url) }
+    fun setBinauralControls(controls: BinauralControls) = change { it.copy(binauralControls = controls) }
     fun setSound(sound: SoundSettings) = change { it.copy(sound = sound) }
     fun setMwIncludePermits(include: Boolean) = change { it.copy(mwIncludePermits = include) }
     fun setMwIncludeSilent(include: Boolean) = change { it.copy(mwIncludeSilent = include) }
@@ -246,7 +295,8 @@ class RadioController(private val application: Application) {
         val locations = it.receiverLocations.toMutableMap()
         if (index == null) receivers.add(receiver) else locations.remove(receivers.set(index, receiver).locationKey)
         if (location == null) locations.remove(receiver.locationKey) else locations[receiver.locationKey] = location
-        it.copy(receivers = receivers, receiverLocations = locations)
+        it.copy(receivers = receivers, receiverLocations = locations,
+            binauralReceiverUrl = if (previous?.locationKey == it.binauralReceiverUrl && previous != null) receiver.locationKey else it.binauralReceiverUrl)
     }
     fun removeReceiver(index: Int): Boolean = change {
         require(it.receivers.size > 1) { "Keep at least one receiver" }

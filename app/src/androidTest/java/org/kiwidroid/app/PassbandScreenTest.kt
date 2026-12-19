@@ -14,6 +14,7 @@ import org.kiwidroid.core.*
 
 /** No live receiver: validate edits, per-mode recall, and actual preference persistence. */
 class PassbandScreenTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun passbandsValidateAndPersistIndependentlyAcrossAllModes() {

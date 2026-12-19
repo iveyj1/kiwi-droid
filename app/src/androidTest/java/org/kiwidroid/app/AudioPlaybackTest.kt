@@ -16,6 +16,7 @@ import org.kiwidroid.core.SoundSettings
 
 /** Real AudioTrack on the current route (including Bluetooth); zero PCM is deliberately silent. */
 class AudioPlaybackTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun steadyReceiverPcmHasNoLocalGapsOnCurrentAudioRoute() {

@@ -66,6 +66,8 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
     var editingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var stepOpen by rememberSaveable { mutableStateOf(false) }
     var soundOpen by rememberSaveable { mutableStateOf(false) }
+    var binauralOpen by rememberSaveable { mutableStateOf(false) }
+    val modes = Mode.entries.filter { !settings.binauralEnabled || it !in listOf(Mode.SAS, Mode.IQ) }
     var passbandOpen by rememberSaveable { mutableStateOf(false) }
     var stationsOpen by rememberSaveable { mutableStateOf(false) }
     var logbookOpen by rememberSaveable { mutableStateOf(false) }
@@ -109,10 +111,23 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                     }
                     val metrics = state.metrics
                     val rssi = metrics?.rssiDbm
-                    Text(if (rssi == null) "RSSI: —" else String.format(Locale.ROOT, "RSSI: %.1f dBm%s", rssi,
+                    val rssiLabel = if (settings.binauralEnabled) "A RSSI" else "RSSI"
+                    Text(if (rssi == null) "$rssiLabel: —" else String.format(Locale.ROOT, "$rssiLabel: %.1f dBm%s", rssi,
                         if (metrics.stale) " (stale)" else ""), Modifier.testTag("rssi"), style = MaterialTheme.typography.titleLarge)
                     LinearProgressIndicator(progress = { if (rssi == null || metrics.stale) 0f
                         else ((rssi + 130) / 110).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    if (settings.binauralEnabled) {
+                        val dual = state.binaural
+                        val controls = settings.binauralControls
+                        Text("A → ${if (controls.swap) "right" else "left"} · B → ${if (controls.swap) "left" else "right"} · Manual ${controls.delayMs} ms",
+                            style = MaterialTheme.typography.labelSmall)
+                        if (state.running) {
+                            dual?.errorA?.let { Text("A: $it", color = MaterialTheme.colorScheme.error) }
+                            Text(earStatus("B ${settings.binauralReceiver?.name.orEmpty()}", dual?.metricsB,
+                                dual?.readyB == true, dual?.errorB), modifier = Modifier.testTag("binauralStatusB"),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     state.retainedReceiver?.let { Text("Retained: ${it.name}", style = MaterialTheme.typography.bodySmall) }
                 }
             }
@@ -152,8 +167,8 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("stepUp")) { Text("+") }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Choice("Mode", settings.tuning.mode.name, Mode.entries.map { it.name }, state.loaded,
-                    Modifier.weight(0.9f)) { model.setMode(Mode.entries[it]) }
+                Choice("Mode", settings.tuning.mode.name, modes.map { it.name }, state.loaded,
+                    Modifier.weight(0.9f)) { model.setMode(modes[it]) }
                 TextButton(onClick = { model.complementMode() }, enabled = state.loaded && settings.tuning.mode in listOf(Mode.USB, Mode.LSB),
                     modifier = Modifier.width(48.dp).testTag("complementMode")
                         .semantics { contentDescription = "Swap USB and LSB" }, contentPadding = PaddingValues(4.dp)) { Text("cm") }
@@ -170,7 +185,9 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { editing = model.draftLog() to true }, enabled = state.loaded,
-                    modifier = Modifier.weight(1f).testTag("logButton")) { Text("Log…") }
+                    modifier = Modifier.weight(1f).testTag("logButton")) { Text(if (settings.binauralEnabled) "Log A…" else "Log…") }
+                if (settings.binauralEnabled) OutlinedButton(onClick = { editing = model.draftLog(true) to true }, enabled = state.loaded,
+                    modifier = Modifier.weight(1f).testTag("logBButton")) { Text("Log B…") }
                 OutlinedButton(onClick = { logbookOpen = true }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).testTag("logbookButton")) { Text("Logbook (${log.size})") }
             }
@@ -191,9 +208,11 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                 SoundSwitch("Receiver audio", settings.sound.radioEnabled, state.loaded, "radioAudioSwitch") { model.setRadioAudio(it) }
                 SoundSwitch("RSSI beeps", settings.sound.tones.enabled, state.loaded, "rssiToneSwitch") { model.setRssiTones(it) }
                 OutlinedButton(onClick = { soundOpen = true }, enabled = state.loaded, modifier = Modifier.fillMaxWidth()) { Text("Sound settings") }
+                OutlinedButton(onClick = { binauralOpen = true }, enabled = state.loaded,
+                    modifier = Modifier.fillMaxWidth().testTag("binauralSettings")) { Text("Binaural reception${if (settings.binauralEnabled) " · on" else ""}") }
                 val retention = listOf(0, 15, 30, 60, 120, 300, 600)
                 Choice("Keep previous receiver", if (settings.keepReceiverSeconds == 0) "Off" else "${settings.keepReceiverSeconds} s",
-                    retention.map { if (it == 0) "Off" else "$it s" }, state.loaded, Modifier.fillMaxWidth()) {
+                    retention.map { if (it == 0) "Off" else "$it s" }, state.loaded && !settings.binauralEnabled, Modifier.fillMaxWidth()) {
                     model.setKeepReceiverSeconds(retention[it])
                 }
                 state.metrics?.let { m ->
@@ -264,6 +283,9 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
             onDelete = { model.deleteLog(entry.id); editing = null })
     }
 
+    if (binauralOpen) BinauralEditor(settings, state.binaural, { binauralOpen = false }) { enabled, url, controls ->
+        if (model.configureBinaural(enabled, url, controls)) null else model.state.value.message ?: "Could not apply settings"
+    }
     if (soundOpen) SoundEditor(settings.sound,
         state.metrics?.takeUnless { it.stale }?.rssiDbm, onDismiss = { soundOpen = false }, onSave = model::setSound)
 

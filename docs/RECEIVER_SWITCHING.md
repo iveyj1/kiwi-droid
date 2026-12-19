@@ -1,4 +1,6 @@
-# Receiver handover and retention (0.7.1)
+# Receiver handover and retention
+
+For simultaneous A-left/B-right listening rather than handover, see [BINAURAL.md](BINAURAL.md). That option suspends retention and uses both connection slots.
 
 ## Controls
 

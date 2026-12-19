@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 
 /** Streaming linear interpolation. Retains phase and the boundary sample across packets. */
 class PcmResampler(sourceRate: Double, outputRate: Int = Protocol.OUTPUT_RATE) {
-    private val stride = sourceRate / outputRate
+    private val baseStride = sourceRate / outputRate
     private var position = 0.0
     private var previous: Short = 0
 
@@ -16,7 +16,9 @@ class PcmResampler(sourceRate: Double, outputRate: Int = Protocol.OUTPUT_RATE) {
         require(outputRate > 0)
     }
 
-    fun convert(samples: ShortArray): ShortArray {
+    fun convert(samples: ShortArray, correctionPpm: Double = 0.0): ShortArray {
+        require(correctionPpm.isFinite() && correctionPpm in -500.0..500.0)
+        val stride = baseStride * (1 + correctionPpm / 1_000_000)
         if (samples.isEmpty()) return ShortArray(0)
         val output = ShortArray(ceil((samples.size + 1) / stride).toInt() + 1)
         var count = 0

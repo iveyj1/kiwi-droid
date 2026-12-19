@@ -14,6 +14,7 @@ import org.kiwidroid.core.parsePitchPoints
 
 /** Offline device smoke test: never presses Play or contacts any receiver. */
 class RadioScreenTest {
+    @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun tuneStepModeAndRotationWithoutNetwork() {
