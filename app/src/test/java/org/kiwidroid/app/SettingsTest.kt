@@ -9,8 +9,10 @@ class SettingsTest {
         val a = Receiver("A", "http://a.invalid")
         val b = Receiver("B", "http://b.invalid")
         val settings = Settings(receivers = listOf(a, b), binauralEnabled = true,
-            binauralReceiverUrl = b.locationKey, binauralControls = BinauralControls(-123, true, 70, 80))
+            binauralReceiverUrl = b.locationKey, binauralControls = BinauralControls(-123, true, 70, 80, automatic = true))
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+        val manual = JsonObject(Json.parseToJsonElement(SettingsCodec.encode(settings)).jsonObject - "binauralAutomatic")
+        assertFalse(SettingsCodec.decode(manual.toString()).binauralControls.automatic)
         val old = JsonObject(Json.parseToJsonElement(SettingsCodec.encode(settings)).jsonObject.filterKeys { !it.startsWith("binaural") })
         assertFalse(SettingsCodec.decode(old.toString()).binauralEnabled)
         assertFailsWith<IllegalArgumentException> { settings.copy(binauralReceiverUrl = a.locationKey) }

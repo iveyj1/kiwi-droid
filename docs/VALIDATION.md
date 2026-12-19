@@ -1,5 +1,14 @@
 # Validation record
 
+## 0.9.0 — automatic programme alignment and live controls
+
+- Build/lint and all 150 JVM tests passed (128 core, 22 app). Correlation coverage includes both lag signs, ±2 second boundaries, fractional estimates, gain/polarity/DC/noise, quiet/unrelated/repetitive rejection, confirmation/hold, retune generations, and gap-free offset changes.
+- All 12 phone tests passed over wireless ADB on Pixel 8 Pro / Android 17. Loopback-only synthetic programme audio was muted at the output. The binaural test verifies live delay/ear swap without Apply, automatic acquisition, Holding during B silence, recovery, reacquisition after shared retuning, separate log attribution and B failure isolation.
+- Automatic comparison remained active during 30 seconds Home with no radio/device underrun growth. The final ordinary Home/screen-off check recorded zero radio/device underruns and zero discarded audio (460 ms target, 360 ms native buffer on this route).
+- Initial layout-test attempts lost their Compose hierarchy; rerunning after waking the phone and returning Home passed. Live-control UI tests explicitly advance Compose's test clock for debounced effects. No user settings or logs were discarded.
+- Real-receiver matching quality, multipath behavior, and long-duration Bluetooth listening remain manual validation; no GPS or RF-phase-coherence claim.
+
+
 ## 0.8.0 — binaural reception
 
 - Build/lint and 143 JVM tests passed (123 core, 20 app). Core coverage includes routing, delay-line warm-up, silence on failure, shared tuning, bounded two-session ownership, clock tracking and resampler phase continuity.

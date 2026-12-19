@@ -86,6 +86,7 @@ internal object SettingsCodec {
         settings.binauralReceiverUrl?.let { put("binauralReceiverUrl", it) }
         put("binauralDelayMs", settings.binauralControls.delayMs)
         put("binauralSwap", settings.binauralControls.swap)
+        put("binauralAutomatic", settings.binauralControls.automatic)
         put("binauralVolumeA", settings.binauralControls.volumeA)
         put("binauralVolumeB", settings.binauralControls.volumeB)
         put("mwIncludePermits", settings.mwIncludePermits)
@@ -135,7 +136,8 @@ internal object SettingsCodec {
             binauralReceiverUrl = obj["binauralReceiverUrl"]?.jsonPrimitive?.content,
             binauralControls = BinauralControls(obj["binauralDelayMs"]?.jsonPrimitive?.int ?: 0,
                 obj["binauralSwap"]?.jsonPrimitive?.boolean ?: false,
-                obj["binauralVolumeA"]?.jsonPrimitive?.int ?: 100, obj["binauralVolumeB"]?.jsonPrimitive?.int ?: 100),
+                obj["binauralVolumeA"]?.jsonPrimitive?.int ?: 100, obj["binauralVolumeB"]?.jsonPrimitive?.int ?: 100,
+                obj["binauralAutomatic"]?.jsonPrimitive?.boolean ?: false),
             tuning = Tuning(obj.getValue("frequencyHz").jsonPrimitive.long,
                 Mode.valueOf(obj.getValue("mode").jsonPrimitive.content),
                 passbands = Mode.entries.associateWith { mode ->

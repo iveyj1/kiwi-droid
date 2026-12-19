@@ -29,7 +29,11 @@ import org.kiwidroid.core.*
 class HandoverPlaybackTest {
     @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private class ReceiverStub : AutoCloseable {
+    private class ReceiverStub(private val signalShift: Int? = null) : AutoCloseable {
+        val silence = AtomicBoolean(false)
+        private val noise = if (signalShift == null) ShortArray(0) else kotlin.random.Random(127).let { random ->
+            ShortArray(120000) { random.nextInt(-8000, 8000).toShort() }
+        }
         val server = MockWebServer()
         val audio = AtomicBoolean(true)
         val closed = AtomicBoolean(false)
@@ -53,6 +57,8 @@ class HandoverPlaybackTest {
                     put("SND".toByteArray()); put(0.toByte())
                     order(ByteOrder.LITTLE_ENDIAN); putInt(seq.incrementAndGet())
                     order(ByteOrder.BIG_ENDIAN); putShort(850.toShort())
+                    if (signalShift != null && !silence.get()) for (frame in 0 until 480)
+                        putShort(noise[((seq.get() - 1) * 480 + frame + signalShift).mod(noise.size)])
                 }.array().toByteString())
             }, 0, 40, TimeUnit.MILLISECONDS)
         }
@@ -66,7 +72,7 @@ class HandoverPlaybackTest {
         val original = radio.state.value.settings
         val device = UiDevice.getInstance(instrumentation)
         var added = 0
-        ReceiverStub().use { a -> ReceiverStub().use { b ->
+        ReceiverStub(0).use { a -> ReceiverStub(-1200).use { b ->
             val urlA = a.server.url("/").toString()
             val urlB = b.server.url("/").toString()
             try {
@@ -76,7 +82,7 @@ class HandoverPlaybackTest {
                     assertTrue(radio.saveReceiver(null, "Binaural B", urlB)); added++
                     radio.selectReceiver(original.receivers.size)
                     radio.setMode(Mode.AM); radio.tune("950")
-                    radio.setSound(SoundSettings(tones = RssiToneSettings(enabled = true, volumePercent = 0)))
+                    radio.setSound(SoundSettings(radioVolumePercent = 0, tones = RssiToneSettings(enabled = true, volumePercent = 0)))
                     radio.setKeepReceiverSeconds(600)
                     assertTrue(radio.configureBinaural(true, radio.state.value.settings.receivers.last().locationKey, BinauralControls()))
                     radio.play()
@@ -90,9 +96,21 @@ class HandoverPlaybackTest {
                 rule.onNodeWithTag("binauralSettings").performScrollTo().performClick()
                 rule.onNodeWithTag("binauralDelay").performTextReplacement("25")
                 rule.onNodeWithTag("binauralSwap").performScrollTo().performClick()
-                rule.onNodeWithTag("binauralApply").performClick()
-                await { radio.state.value.settings.binauralControls == BinauralControls(25, true) }
+                rule.mainClock.advanceTimeBy(400)
+                rule.waitForIdle()
+                try { await { radio.state.value.settings.binauralControls == BinauralControls(25, true) } }
+                catch (e: AssertionError) { throw AssertionError("Live controls: ${radio.state.value.settings.binauralControls}; ${radio.state.value.message}", e) }
+                rule.onNodeWithTag("binauralAutomatic").performScrollTo().performClick()
+                rule.waitForIdle()
+                await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.TRACKING }
+                assertTrue(kotlin.math.abs(radio.state.value.binaural!!.alignment.matchMs!!) < 250)
+                rule.onNodeWithTag("binauralAlignment").assertTextContains("Tracking", substring = true)
                 rule.onNodeWithText("Close").performClick()
+                b.silence.set(true)
+                await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.HOLDING }
+                assertNotNull(radio.state.value.binaural!!.alignment.matchMs)
+                b.silence.set(false)
+                await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.TRACKING }
                 instrumentation.runOnMainSync {
                     assertFalse(radio.setMode(Mode.IQ))
                     assertTrue(radio.setMode(Mode.USB)); radio.tune("960")
@@ -100,6 +118,7 @@ class HandoverPlaybackTest {
                 val command = radio.state.value.settings.tuning.command()
                 await { a.commands.contains(command) && b.commands.contains(command) && !radio.state.value.transitioning }
                 assertEquals(2, a.server.requestCount); assertEquals(2, b.server.requestCount)
+                await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.TRACKING }
                 val baselineA = radio.state.value.metrics!!.playback!!
                 val baselineB = radio.state.value.binaural!!.metricsB!!.playback!!
                 // Keep this test unlocked for the following UI tests; the final background test owns screen-off.
@@ -117,8 +136,10 @@ class HandoverPlaybackTest {
                 await { a.closed.get() }
             } finally {
                 device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard")
+                instrumentation.runOnMainSync { radio.stop() }
+                // Keep the synthetic programme muted until both producers have closed, even after assertion failure.
+                await { (a.socket.get() == null || a.closed.get()) && (b.socket.get() == null || b.closed.get()) }
                 instrumentation.runOnMainSync {
-                    radio.stop()
                     radio.configureBinaural(false, original.binauralReceiverUrl, original.binauralControls)
                     repeat(added) { radio.removeReceiver(radio.state.value.settings.receivers.lastIndex) }
                     radio.selectReceiver(original.selected)

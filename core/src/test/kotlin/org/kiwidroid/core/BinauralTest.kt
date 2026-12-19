@@ -21,13 +21,16 @@ class BinauralTest {
         assertTrue(failed.indices.filter { it % 2 == 0 }.any { failed[it] < 0 })
     }
 
-    @Test fun `negative delay holds B and changing delay flushes old audio`() {
+    @Test fun `negative delay holds B and changes crossfade without a silence gap`() {
         val pcm = BinauralPcm(1000)
         pcm.configure(BinauralControls(-20), reset = true)
         val a = ShortArray(200) { 1000 }
         val b = ShortArray(200) { -2000 }
         assertTrue(pcm.render(a, b, true, true).take(40).all { it == 0.toShort() })
         pcm.configure(BinauralControls(20))
+        val changed = pcm.render(a, b, true, true)
+        assertTrue(changed.indices.all { changed[it] == (if (it % 2 == 0) 1000 else -2000).toShort() })
+        pcm.configure(BinauralControls(20), reset = true)
         assertTrue(pcm.render(a, b, true, true).take(40).all { it == 0.toShort() })
         assertFailsWith<IllegalArgumentException> { BinauralControls(2001) }
     }

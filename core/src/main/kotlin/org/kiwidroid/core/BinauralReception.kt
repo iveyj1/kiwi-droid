@@ -15,7 +15,7 @@ data class BinauralSelection(val a: Receiver, val b: Receiver, val tuning: Tunin
 }
 data class BinauralPlayback(val receiverA: Receiver, val receiverB: Receiver, val metricsB: SessionMetrics?,
     val readyA: Boolean, val readyB: Boolean, val errorA: String?, val errorB: String?,
-    val correctionA: Double, val correctionB: Double, val warming: Boolean = false)
+    val correctionA: Double, val correctionB: Double, val warming: Boolean = false, val alignment: AlignmentStatus = AlignmentStatus())
 
 /** Owns exactly two sessions. No fallback, retention, or automatic reconnection of a failed ear. */
 class BinauralReception(private val mixer: ReceiverMixer,
@@ -56,6 +56,9 @@ class BinauralReception(private val mixer: ReceiverMixer,
             catch (e: Exception) { events.trySend(Event(ear, failure = e.message ?: "Connection failed")) }
             finally { inputs[ear].close() }
         } }
+        val alignmentWorker = launch(Dispatchers.Default) {
+            while (isActive) { mixer.updateAlignment(); delay(250) }
+        }
         var deadline = clock() + setupTimeoutMs
         var previous: ReceiverPlayback? = null
         suspend fun fail(ear: Int, message: String) {
@@ -95,7 +98,7 @@ class BinauralReception(private val mixer: ReceiverMixer,
                 val readyA = alive[0] && inputs[0].ready
                 val readyB = alive[1] && inputs[1].ready
                 val dual = BinauralPlayback(want.a, want.b, metrics[1], readyA, readyB, errors[0], errors[1],
-                    inputs[0].correctionPpm, inputs[1].correctionPpm, warming = !mixer.binauralReady)
+                    inputs[0].correctionPpm, inputs[1].correctionPpm, warming = !mixer.binauralReady, alignment = mixer.alignmentStatus)
                 val state = ReceiverPlayback(want.a.takeIf { readyA }, want.tuning, metrics[0],
                     connecting = want.a.takeIf { alive[0] && !readyA },
                     error = if (alive.none { it }) "Both receivers disconnected; press Play to retry" else null, binaural = dual)
@@ -105,6 +108,7 @@ class BinauralReception(private val mixer: ReceiverMixer,
         } finally {
             collector.cancel()
             withContext(NonCancellable) {
+                alignmentWorker.cancelAndJoin()
                 for (ear in 0..1) { mixer.remove(inputs[ear]); jobs[ear].cancelAndJoin() }
                 mixer.clearBinaural()
             }

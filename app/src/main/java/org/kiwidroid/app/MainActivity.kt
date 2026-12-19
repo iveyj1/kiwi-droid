@@ -119,8 +119,10 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                     if (settings.binauralEnabled) {
                         val dual = state.binaural
                         val controls = settings.binauralControls
-                        Text("A → ${if (controls.swap) "right" else "left"} · B → ${if (controls.swap) "left" else "right"} · Manual ${controls.delayMs} ms",
+                        Text("A → ${if (controls.swap) "right" else "left"} · B → ${if (controls.swap) "left" else "right"}",
                             style = MaterialTheme.typography.labelSmall)
+                        Text(alignmentReadout(dual?.alignment, controls.automatic, controls.delayMs),
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("alignmentStatus"))
                         if (state.running) {
                             dual?.errorA?.let { Text("A: $it", color = MaterialTheme.colorScheme.error) }
                             Text(earStatus("B ${settings.binauralReceiver?.name.orEmpty()}", dual?.metricsB,
