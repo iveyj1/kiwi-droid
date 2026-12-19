@@ -124,9 +124,7 @@ class RadioController(private val application: Application) {
             previousReceiverUrl = if (settings.receiver.baseUrl != old.settings.receiver.baseUrl) old.settings.receiver.locationKey else it.previousReceiverUrl,
             previousFrequencyHz = if (settings.tuning.frequencyHz != old.settings.tuning.frequencyHz) old.settings.tuning.frequencyHz else it.previousFrequencyHz,
             audibleReceiver = playback.receiver, audibleTuning = playback.tuning, retainedReceiver = playback.retained,
-            status = if (playback.connecting != null) {
-                (playback.receiver?.let { receiver -> "Listening to ${receiver.name} · " } ?: "") + "Connecting to ${playback.connecting?.name}…"
-            } else if (playback.receiver != null) "Playing" else "Connecting…",
+            status = if (playback.connecting == null && playback.receiver != null) "Playing" else "Connecting…",
             message = playback.error ?: it.message) }
     }
 
@@ -149,7 +147,7 @@ class RadioController(private val application: Application) {
             previousReceiverUrl = if (next.receiver.baseUrl != previous.receiver.baseUrl) previous.receiver.locationKey else it.previousReceiverUrl) }
         saves.trySend(next)
         if (state.value.running && next.receiver != previous.receiver) {
-            mutableState.update { it.copy(status = "Connecting to ${next.receiver.name}…") }
+            mutableState.update { it.copy(status = "Connecting…") }
             mutableRequests.value = PlaybackRequest(next.receiver, ++generation, playbackCycle)
         }
         true

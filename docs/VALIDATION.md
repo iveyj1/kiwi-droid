@@ -1,5 +1,12 @@
 # Validation record
 
+## 0.7.4 — single-line tuning/status during switching
+
+- Tuned and status text are constrained to one line; handover says Connecting… and no longer inserts an extra Listening row. Audio handover and RSSI/log attribution are unchanged.
+- Build/lint, 134 JVM tests and all 11 phone tests passed. Installed/tested over wireless ADB on Pixel 8 Pro; existing settings/logs preserved.
+- Silent two-receiver handover test now verifies Connecting… and Tuned each have exactly one rendered text line while the old receiver remains audible.
+
+
 ## 0.7.3 — compact entry actions
 
 - Station actions moved into a top-right menu; log Tune moved to the top right and tapping the data still edits. Removed both entry action footers, retaining 48 dp action targets and aligned data columns.

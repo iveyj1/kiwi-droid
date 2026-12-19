@@ -2,9 +2,9 @@
 
 Minimal native Android KiwiSDR client. Design and scope: [PROPOSAL.md](PROPOSAL.md).
 
-## Interface (0.7.3)
+## Interface (0.7.4)
 
-The status card consolidates playback, tuning and RSSI. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank. Entry actions sit at the top right instead of below the data: station actions are under **⋮**, log entries retain **▶** for tuning, and tapping a log edits it.
+The status card consolidates playback, tuning and RSSI. Status and Tuned remain single-line during receiver switches; setup shows **Connecting…** without an extra Listening row. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank. Entry actions sit at the top right instead of below the data: station actions are under **⋮**, log entries retain **▶** for tuning, and tapping a log edits it.
 
 ## Listening
 
@@ -78,7 +78,7 @@ The phone script installs in place to preserve settings, then runs control/filte
 
 Edit boxes select their existing text when first focused; subsequent taps let you place the cursor normally. CWN appears directly below CW.
 
-Validated: 114 core JVM tests, 17 app JVM tests, Android lint (no errors), debug APK build, and ten phone tests, including two offline MW station tests, station log actions, two-stream handover/switch-back, and background playback on Pixel 8 Pro / Android 17 (0.7.1). Fetching a location from a live receiver's `/status` is covered only by a mock-server test. Device coverage includes Pixel 3 XL / Android 12 (earlier builds) and Pixel 8 Pro / Android 17 over Bluetooth (0.5.1). The latter passed a 20-second silent mono/stereo test with zero local/device underruns or dropped audio. The user confirmed the previous Bluetooth fix works. Live listening checks of the newly added modes and longer/background/Doze testing remain; see [docs/VALIDATION.md](docs/VALIDATION.md).
+Validated: 115 core JVM tests, 19 app JVM tests, Android lint (no errors), debug APK build, and eleven phone tests, including two offline MW station tests, station log actions, two-stream handover/switch-back, and background playback on Pixel 8 Pro / Android 17 (0.7.4, installed and tested over wireless ADB). Fetching a location from a live receiver's `/status` is covered only by a mock-server test. Device coverage includes Pixel 3 XL / Android 12 (earlier builds) and Pixel 8 Pro / Android 17 over Bluetooth (0.5.1). The latter passed a 20-second silent mono/stereo test with zero local/device underruns or dropped audio. The user confirmed the previous Bluetooth fix works. Live listening checks of the newly added modes and longer/background/Doze testing remain; see [docs/VALIDATION.md](docs/VALIDATION.md).
 
 Source layout: `core/` is Android-independent protocol/transport/PCM code; `app/` contains Compose controls, process-scoped settings/state, and a media playback service owning the session, audio focus, notification, power locks, and AudioTrack output. The implementation follows `~/kiwi` protocol documentation; test vectors are independently generated, not copied receiver captures.
 

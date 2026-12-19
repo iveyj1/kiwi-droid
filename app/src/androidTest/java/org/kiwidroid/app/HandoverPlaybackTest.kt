@@ -3,6 +3,9 @@ package org.kiwidroid.app
 import android.app.KeyguardManager
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import java.nio.ByteBuffer
@@ -86,6 +89,14 @@ class HandoverPlaybackTest {
                 assertEquals(urlA, radio.draftLog().receiverUrl)
                 assertFalse(a.closed.get())
                 assertTrue(radio.state.value.transitioning)
+                rule.onNodeWithTag("status").assertTextEquals("Connecting…")
+                rule.onNodeWithTag("tuned").assertTextEquals("Tuned: 950.000 kHz")
+                rule.onNodeWithText("Listening:", substring = true).assertDoesNotExist()
+                for (tag in listOf("status", "tuned")) {
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    assertEquals(1, layouts.single().lineCount)
+                }
                 b.audio.set(true)
                 await { radio.state.value.audibleReceiver?.name == "Handover B" }
                 assertEquals("Handover A", radio.state.value.retainedReceiver!!.name)

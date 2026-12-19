@@ -4,7 +4,7 @@
 
 Selecting another receiver while playing keeps the old receiver audible until the new receiver has authenticated, delivered PCM, and filled its device-sized radio buffer. The output then crossfades for 20 ms through **one AudioTrack**, including receiver audio and RSSI tones. A slow or failed connection does not immediately silence the old source. New connections have a bounded setup/buffering timeout.
 
-The receiver picker shows the requested destination. **Listening** shows the output source and its tuning; during setup the status says **Listening to A · Connecting to B**. RSSI, notification metadata, and new reception logs remain attached to A until the transfer to B. Hardware/Bluetooth buffering still delays when newly rendered samples reach the ear; the switch is not sample-aligned across different receivers and may repeat or skip program audio because receiver delays differ.
+The receiver picker and **Tuned** show the requested destination/tuning. During setup the single-line status says **Connecting…**; there is no extra Listening row. Once transferred, status shows **Playing · receiver name** (ellipsized if necessary). RSSI, notification metadata, and new reception logs remain attached to A until the transfer to B. Hardware/Bluetooth buffering still delays when newly rendered samples reach the ear; the switch is not sample-aligned across different receivers and may repeat or skip program audio because receiver delays differ.
 
 **Keep previous receiver** offers Off (default), 15, 30, 60, 120, 300, or 600 seconds:
 

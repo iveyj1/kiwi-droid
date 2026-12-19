@@ -97,19 +97,15 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                             contentDescription = if (state.transitioning) "Radio transitioning" else if (state.running) "Radio settled" else "Radio stopped"
                         })
                         Text(state.status + if (state.status == "Playing") " · ${(state.audibleReceiver ?: settings.receiver).name}" else "",
-                            Modifier.testTag("status").weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Modifier.testTag("status").weight(1f), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         if ((state.audibleReceiver ?: settings.receiver).cleartext) Text("HTTP", style = MaterialTheme.typography.labelSmall)
                         if (!settings.sound.radioEnabled) Text("muted", style = MaterialTheme.typography.labelSmall)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Tuned: ${formatKhz(settings.tuning.frequencyHz)} kHz", Modifier.testTag("tuned").weight(1f))
+                        Text("Tuned: ${formatKhz(settings.tuning.frequencyHz)} kHz", Modifier.testTag("tuned").weight(1f),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(settings.tuning.mode.name, style = MaterialTheme.typography.labelMedium)
-                    }
-                    state.audibleReceiver?.let { receiver ->
-                        val tune = state.audibleTuning ?: settings.tuning
-                        if (receiver.baseUrl != settings.receiver.baseUrl || tune.command() != settings.tuning.command())
-                            Text("Listening: ${receiver.name} · ${formatKhz(tune.frequencyHz)} kHz ${tune.mode.name}",
-                                style = MaterialTheme.typography.bodySmall)
                     }
                     val metrics = state.metrics
                     val rssi = metrics?.rssiDbm
