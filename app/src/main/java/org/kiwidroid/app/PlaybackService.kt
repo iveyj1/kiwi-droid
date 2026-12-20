@@ -103,7 +103,7 @@ class PlaybackService : Service() {
                         radio.state.map { it.settings.binauralEnabled }.distinctUntilChanged().collectLatest { dual ->
                             if (dual) BinauralReception(mixer).run(radio.state.filter { it.settings.binauralEnabled }.map {
                                 BinauralSelection(it.settings.receiver, checkNotNull(it.settings.binauralReceiver),
-                                    it.settings.tuning, it.settings.binauralControls)
+                                    it.settings.tuning, it.settings.binauralControls, it.frequencyRequest)
                             }, output::checkHealth, publish)
                             else ReceiverHandover(mixer).run(radio.state.filter { !it.settings.binauralEnabled }.map {
                                 ReceiverSelection(it.settings.receiver, it.settings.tuning, it.settings.keepReceiverSeconds)

@@ -30,7 +30,8 @@ class MwStationScreenTest {
                 // Rank by power, not by any location the user has set, so WBZ leads 1030 kHz.
                 radio.saveReceiver(original.selected, original.receiver.name, original.receiver.url)
             }
-            rule.onNodeWithTag("mwStations").assertDoesNotExist()
+            rule.onNodeWithTag("mwStations").assertExists()
+            rule.onNodeWithTag("mwChannel").assertDoesNotExist()
             rule.onNodeWithTag("frequency").performTextReplacement("1030")
             rule.onNodeWithText("Tune").performClick()
             rule.onNodeWithTag("mwChannel").performScrollTo().assertTextContains("1030 kHz WBZ", substring = true)
@@ -113,8 +114,12 @@ class MwStationScreenTest {
 
             // Favorites stay available outside the MW band, where the station panel is hidden.
             instrumentation.runOnMainSync { radio.tune("5000.000") }
-            rule.onNodeWithTag("mwStations").assertDoesNotExist()
-            rule.onNodeWithText("1030 WBZ").performScrollTo().performClick()
+            rule.onNodeWithTag("mwStations").assertExists()
+            rule.onNodeWithTag("mwChannel").assertDoesNotExist()
+            if (radio.state.value.settings.favorites.sortedBy { it.khz }.take(3).none { it.matches(wbz) }) {
+                rule.onNodeWithTag("moreFavorites").performScrollTo().performClick()
+                rule.onNodeWithText("1030 WBZ").performClick()
+            } else rule.onNodeWithText("1030 WBZ").performScrollTo().performClick()
             rule.onNodeWithTag("tuned").assertTextEquals("Tuned: 1030.000 kHz")
 
             rule.onNodeWithTag("mwStations").performScrollTo().performClick()

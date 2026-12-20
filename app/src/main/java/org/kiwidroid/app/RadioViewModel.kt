@@ -30,6 +30,7 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
     fun setPassband(band: Passband) = radio.setPassband(band)
     fun setStep(text: String) = radio.setStep(text)
     fun setKeepReceiverSeconds(seconds: Int) = radio.setKeepReceiverSeconds(seconds)
+    fun matchBinauralFrequency(reset: Boolean = false) = radio.matchBinauralFrequency(reset)
     fun configureBinaural(enabled: Boolean, url: String?, controls: org.kiwidroid.core.BinauralControls) = radio.configureBinaural(enabled, url, controls)
     fun setBinaural(enabled: Boolean) = radio.setBinaural(enabled)
     fun setBinauralReceiver(url: String) = radio.setBinauralReceiver(url)

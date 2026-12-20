@@ -59,6 +59,6 @@ internal fun logStationData(entry: LogEntry): List<List<String>> {
         listOf(s?.place.orEmpty(), distanceText(s?.distanceKm, s?.bearingDeg), pathText(s?.skywave)),
         listOf("$confidence ${LOG_STAMP.format(entry.utc)}", entry.rssiDbm?.let {
             String.format(Locale.ROOT, "%.1f dBm", it).replace('-', '−')
-        } ?: "—", entry.mode.name),
+        } ?: "—", entry.mode.name + if (entry.receiverTrimHundredthsHz != 0) "\nRF ${formatReceiverTrim(entry.receiverTrimHundredthsHz)}" else ""),
     )
 }

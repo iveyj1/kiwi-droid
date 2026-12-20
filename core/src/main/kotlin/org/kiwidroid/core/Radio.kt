@@ -35,22 +35,28 @@ data class Passband(val lowHz: Int, val highHz: Int) {
 fun defaultPassbands(): Map<Mode, Passband> = Mode.entries.associateWith { it.defaultPassband }
 
 data class Tuning(val frequencyHz: Long = 5_000_000, val mode: Mode = Mode.AM,
-                  val passbands: Map<Mode, Passband> = defaultPassbands()) {
+                  val passbands: Map<Mode, Passband> = defaultPassbands(),
+                  /** Session-only receiver offset; shared/user tuning remains whole Hz. */
+                  val receiverTrimHundredthsHz: Int = 0) {
     val passband: Passband get() = passbands.getValue(mode)
     // Half-Hz units keep an odd sum of cuts centered exactly, without losing tune precision.
     val radioFrequencyHalfHz: Long get() = frequencyHz * 2 -
         if (mode.centerTuning) (passband.lowHz + passband.highHz).toLong() else 0L
 
+    val radioFrequencyHundredthsHz: Long get() = radioFrequencyHalfHz * 50 + receiverTrimHundredthsHz
+
     init {
+        require(receiverTrimHundredthsHz in -1000..1000) { "Receiver trim must be within ±10 Hz" }
+        require(receiverTrimHundredthsHz == 0 || mode in listOf(Mode.USB, Mode.LSB)) { "Receiver trim requires USB/LSB" }
         require(passbands.keys.containsAll(Mode.entries)) { "Missing per-mode passband settings" }
         require(frequencyHz in 0..MAX_FREQUENCY_HZ) { "Frequency must be 0–30000 kHz" }
-        require(radioFrequencyHalfHz in 0..MAX_FREQUENCY_HZ * 2) {
+        require(radioFrequencyHundredthsHz in 0..MAX_FREQUENCY_HZ * 100) {
             "Mode/passband puts the receiver frequency outside 0–30000 kHz"
         }
     }
     fun command(): String {
-        val radioKhz = BigDecimal.valueOf(radioFrequencyHalfHz).divide(BigDecimal(2000))
-            .setScale(if (radioFrequencyHalfHz % 2 == 0L) 3 else 4).toPlainString()
+        val radioKhz = BigDecimal.valueOf(radioFrequencyHundredthsHz).divide(BigDecimal(100000))
+            .setScale(if (radioFrequencyHundredthsHz % 100 == 0L) 3 else if (radioFrequencyHundredthsHz % 10 == 0L) 4 else 5).toPlainString()
         return "SET mod=${mode.wireName} low_cut=${passband.lowHz} high_cut=${passband.highHz} freq=$radioKhz"
     }
 
@@ -59,6 +65,7 @@ data class Tuning(val frequencyHz: Long = 5_000_000, val mode: Mode = Mode.AM,
 }
 
 fun formatKhz(hz: Long): String = BigDecimal.valueOf(hz, 3).toPlainString()
+fun formatReceiverTrim(hundredthsHz: Int): String = (if (hundredthsHz >= 0) "+" else "") + BigDecimal.valueOf(hundredthsHz.toLong(), 2).toPlainString() + " Hz"
 
 fun parseFrequencyKhz(text: String): Long {
     require(text.trim().matches(Regex("[0-9]+(?:[.,][0-9]{1,3})?"))) {

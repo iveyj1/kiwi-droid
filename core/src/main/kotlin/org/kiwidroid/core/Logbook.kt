@@ -63,8 +63,12 @@ data class LogEntry(
     val station: LoggedStation?,
     val confidence: LogConfidence,
     val notes: String = "",
+    /** Nominal frequency remains shared; exact session RF trim is stored separately. */
+    val receiverTrimHundredthsHz: Int = 0,
 ) {
     init {
+        require(receiverTrimHundredthsHz in -1000..1000)
+        require(receiverTrimHundredthsHz == 0 || mode in listOf(Mode.USB, Mode.LSB))
         require(notes.length <= MAX_NOTES) { "Notes must be at most $MAX_NOTES characters" }
         require(frequencyHz in 0..MAX_FREQUENCY_HZ) { "Frequency must be 0–30000 kHz" }
     }
@@ -83,6 +87,7 @@ object LogCodec {
             entry.receiverLocation?.let { put("lat", it.latitude); put("lon", it.longitude) }
         })
         put("hz", entry.frequencyHz)
+        if (entry.receiverTrimHundredthsHz != 0) put("receiverTrimHundredthsHz", entry.receiverTrimHundredthsHz)
         put("mode", entry.mode.name)
         put("low", entry.passband.lowHz)
         put("high", entry.passband.highHz)
@@ -131,6 +136,8 @@ object LogCodec {
             },
             confidence = LogConfidence.valueOf(o.getValue("confidence").jsonPrimitive.content),
             notes = o["notes"]?.jsonPrimitive?.content.orEmpty(),
+            receiverTrimHundredthsHz = o["receiverTrimHundredthsHz"]?.jsonPrimitive?.int
+                ?: Math.multiplyExact(o["receiverTrimTenthsHz"]?.jsonPrimitive?.int ?: 0, 10),
         )
     }
 }
@@ -139,7 +146,7 @@ object LogCodec {
 object LogCsv {
     val HEADER = listOf("utc", "khz", "mode", "low_cut_hz", "high_cut_hz", "station", "confidence", "place", "format",
         "distance_km", "bearing_deg", "rssi_dbm", "rssi_min_dbm", "rssi_max_dbm", "receiver", "receiver_url",
-        "receiver_lat", "receiver_lon", "facility_id", "notes", "id", "power_period", "power_kw", "skywave_estimate")
+        "receiver_lat", "receiver_lon", "facility_id", "notes", "id", "power_period", "power_kw", "skywave_estimate", "receiver_trim_hz")
 
     fun write(entries: List<LogEntry>, out: Appendable) {
         out.append(HEADER.joinToString(",")).append("\r\n")
@@ -153,7 +160,7 @@ object LogCsv {
             e.station?.format.orEmpty(), n(e.station?.distanceKm, 0), n(e.station?.bearingDeg, 0), n(e.rssiDbm, 1),
             n(e.rssiMinDbm, 1), n(e.rssiMaxDbm, 1), e.receiverName, e.receiverUrl, n(e.receiverLocation?.latitude, 5),
             n(e.receiverLocation?.longitude, 5), e.station?.facilityId?.toString().orEmpty(), e.notes, e.id,
-            e.station?.period?.name.orEmpty(), n(e.station?.powerKw, 3), e.station?.skywave?.toString().orEmpty())
+            e.station?.period?.name.orEmpty(), n(e.station?.powerKw, 3), e.station?.skywave?.toString().orEmpty(), n(e.receiverTrimHundredthsHz / 100.0, 2))
     }
 
     /** Quotes fields with separators, quotes or line breaks; neutralizes spreadsheet formula prefixes. */

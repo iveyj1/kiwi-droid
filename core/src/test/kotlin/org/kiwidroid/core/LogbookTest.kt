@@ -28,12 +28,23 @@ class LogbookTest {
         assertEquals(MwPeriod.NIGHT, saved.station!!.period)
         assertEquals(50.0, saved.station!!.powerKw)
         assertNotNull(saved.station!!.skywave)
-        assertEquals(listOf("NIGHT", "50.000", saved.station!!.skywave.toString()), LogCsv.row(saved).takeLast(3))
-        assertEquals(listOf("", "", ""), LogCsv.row(old).takeLast(3))
+        assertEquals(listOf("NIGHT", "50.000", saved.station!!.skywave.toString()), LogCsv.row(saved).dropLast(1).takeLast(3))
+        assertEquals(listOf("", "", ""), LogCsv.row(old).dropLast(1).takeLast(3))
         val unlocated = entry().copy(receiverLocation = null).forStation(station)
         assertEquals(MwPeriod.NIGHT, unlocated.station!!.period)
         assertEquals(50.0, unlocated.station!!.powerKw)
         assertNull(unlocated.station!!.skywave)
+    }
+
+    @Test fun `session RF trim round trips and does not follow a draft to a different station frequency`() {
+        val trimmed = entry().copy(mode = Mode.USB, passband = Mode.USB.defaultPassband, receiverTrimHundredthsHz = 127)
+        assertEquals(trimmed, LogCodec.decode(LogCodec.encode(trimmed)))
+        assertEquals("1.27", LogCsv.row(trimmed).last())
+        assertEquals(0, LogCodec.decode(LogCodec.encode(entry())).receiverTrimHundredthsHz)
+        assertEquals(127, trimmed.forStation(station).receiverTrimHundredthsHz)
+        assertEquals(0, trimmed.forStation(station.copy(khz = 950)).receiverTrimHundredthsHz)
+        val legacy = LogCodec.encode(trimmed).replace("\"receiverTrimHundredthsHz\":127", "\"receiverTrimTenthsHz\":13")
+        assertEquals(130, LogCodec.decode(legacy).receiverTrimHundredthsHz)
     }
 
     @Test fun `station log action uses latest timestamp including aliases regardless of confidence`() {

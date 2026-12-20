@@ -95,13 +95,13 @@ const val MW_SIDEBAND_HZ = 5000
  * whose ±[MW_SIDEBAND_HZ] signal overlaps it.
  */
 fun mwChannelsInPassband(tuning: Tuning): List<Int> {
-    val lowHalfHz = tuning.radioFrequencyHalfHz + 2L * tuning.passband.lowHz
-    val highHalfHz = tuning.radioFrequencyHalfHz + 2L * tuning.passband.highHz
-    val centerHalfHz = (lowHalfHz + highHalfHz) / 2
+    val low = tuning.radioFrequencyHundredthsHz + 100L * tuning.passband.lowHz
+    val high = tuning.radioFrequencyHundredthsHz + 100L * tuning.passband.highHz
+    val center = (low + high) / 2
     val channels = (MW_FIRST_CHANNEL_KHZ..MW_LAST_CHANNEL_KHZ step MW_CHANNEL_SPACING_KHZ)
-        .sortedBy { Math.abs(it * 2000L - centerHalfHz) }
-    return channels.filter { it * 2000L in lowHalfHz..highHalfHz }.ifEmpty {
-        channels.filter { it * 2000L - 2L * MW_SIDEBAND_HZ < highHalfHz && it * 2000L + 2L * MW_SIDEBAND_HZ > lowHalfHz }
+        .sortedBy { Math.abs(it * 100000L - center) }
+    return channels.filter { it * 100000L in low..high }.ifEmpty {
+        channels.filter { it * 100000L - 100L * MW_SIDEBAND_HZ < high && it * 100000L + 100L * MW_SIDEBAND_HZ > low }
     }
 }
 

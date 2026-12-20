@@ -7,7 +7,7 @@ Record what you hear on any band, with the receiver, tuning, signal level, and (
 Tap **Log…** under the RSSI meter. The draft captures, at that moment:
 
 - UTC time, receiver name and URL, and the receiver's antenna location if set;
-- displayed frequency, mode, and passband;
+- displayed nominal frequency, mode, passband, and any separate receiver RF trim (0.01 Hz increments);
 - the latest RSSI and its minimum and maximum over the preceding 10 seconds, from fresh readings at the current tuning only (cleared on retune, receiver change, and Stop). "RSSI not recorded" means nothing was playing.
 
 Choose the station:
@@ -22,11 +22,13 @@ Then set **Heard ID**, **Tentative**, or **Unidentified**, add notes (up to 2,00
 
 Each station's top-right **⋮** menu has **Log station** or **Edit latest log**, alongside favorite, hide/restore, and station details. With no matching entry it opens a draft at that station's frequency with the station selected. Otherwise it edits the **latest reception timestamp**, regardless of confidence. Matching uses facility ID plus channel, including merged IDs, not call-sign text. A station-associated unidentified entry also counts as an existing log.
 
-This action does not tune the receiver. A draft for a different frequency omits the current RSSI measurements. Drafts on the currently heard channel preserve its mode/passband; existing entries preserve their original receiver, time, tuning, RSSI, and station snapshot. The selected station stays in the editor even when hidden or outside the top 20 candidates. Saving/cancelling returns to the MW list and its search. The main **Log…** action remains available to create another reception instead of editing the latest one.
+This action does not tune the receiver. A draft for a different frequency omits the current RSSI measurements and receiver trim. Drafts on the currently heard channel preserve its mode/passband; existing entries preserve their original receiver, time, tuning, RSSI, and station snapshot. The selected station stays in the editor even when hidden or outside the top 20 candidates. Saving/cancelling returns to the MW list and its search. The main **Log…** action remains available to create another reception instead of editing the latest one.
 
 During receiver handover, drafts and RSSI belong to the audible source, not the receiver still connecting. The RSSI window resets at transfer. See `RECEIVER_SWITCHING.md`.
 
 ## Logbook
+
+Binaural **Log B** snapshots the effective B RF trim separately from the shared nominal frequency. Nonzero trim appears beside the mode/in the editor and exports as `receiver_trim_hz` (two decimals). Missing trim in old logs defaults to zero; earlier tenths-Hz snapshots migrate exactly. Editing preserves trim; tuning back to a log restores nominal frequency/mode, not an old receiver-specific correction.
 
 **Logbook (n)** lists entries newest first, with totals: entries, distinct stations identified (plus tentative), states/provinces, and countries. Search matches kHz, call, place, format, notes, receiver, or date. Each entry offers **Tune** (frequency and mode) and **Edit**; delete from the editor with a second tap to confirm.
 

@@ -11,8 +11,8 @@ android {
         applicationId = "org.kiwidroid.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.10.0"
+        versionCode = 19
+        versionName = "0.11.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

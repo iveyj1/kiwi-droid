@@ -108,6 +108,8 @@ internal class AudioAligner {
     private var fineDelay = false
     var status = AlignmentStatus()
         private set
+    var frequencyEvidence = FrequencyEvidence()
+        private set
     val correctionMs: Double get() = if (enabled) status.matchMs ?: 0.0 else 0.0
 
     private class Filter {
@@ -130,7 +132,13 @@ internal class AudioAligner {
                 reason = if (auto) "Collecting audio" else "")
         }
     }
+    fun invalidate(reason: String) {
+        clearHistory()
+        status = status.copy(mode = if (!enabled) AlignmentMode.MANUAL else if (status.matchMs == null)
+            AlignmentMode.ACQUIRING else AlignmentMode.HOLDING, frequencyOffsetHz = null, reason = reason)
+    }
     private fun clearHistory() {
+        frequencyEvidence = FrequencyEvidence(frequencyEvidence.sequence + 1)
         generation++; cursor = 0; count = 0; sinceAnalysis = 0; downsample = 0
         candidate = null; consecutive = 0
         for (i in filters.indices) filters[i] = Filter()
@@ -160,6 +168,7 @@ internal class AudioAligner {
     }
     fun accept(snapshot: Snapshot, match: AudioCorrelation.Match) {
         if (!enabled || snapshot.generation != generation) return
+        frequencyEvidence = FrequencyEvidence(frequencyEvidence.sequence + 1, System.nanoTime() / 1_000_000, match.frequencyOffsetHz)
         if (!match.reliable) {
             candidate = null; consecutive = 0
             status = status.copy(mode = if (status.matchMs == null) AlignmentMode.ACQUIRING else AlignmentMode.HOLDING,

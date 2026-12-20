@@ -36,6 +36,7 @@ data class Settings(
         require(receivers.isNotEmpty() && receivers.size <= 50)
         require(selected in receivers.indices)
         require(stepHz in 1..MAX_FREQUENCY_HZ)
+        require(tuning.receiverTrimHundredthsHz == 0) { "Receiver trim is session-only, not a shared tuning setting" }
         require(keepReceiverSeconds in 0..600) { "Receiver retention must be 0–600 seconds" }
         if (binauralEnabled) {
             require(tuning.mode != Mode.SAS && tuning.mode != Mode.IQ) { "Disable binaural reception before selecting SAS/IQ" }

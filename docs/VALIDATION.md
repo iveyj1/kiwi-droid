@@ -1,5 +1,15 @@
 # Validation record
 
+## 0.11.1 — fine B frequency matching and compact controls
+
+- Build/lint and all 165 JVM tests passed (140 core, 25 app). Coverage includes signed USB/LSB correction, exact 0.01 Hz wire formatting, five spaced estimates over ≥3 seconds, ≤0.04 Hz spread, stale/invalid/rapidly repeated evidence, range limits, request context, effective-command settling, and exact log/CSV trim with legacy migration.
+- Installed on Pixel 8 Pro / Android 17 over wireless ADB. All 13 phone tests passed across runs: 12 feature/UI/audio tests passed together; the background test passed on an isolated rerun. An earlier run lost the Compose hierarchy during a UI action; a later background run unexpectedly reported Stopped. Neither reproduced in the targeted reruns; these were not a single clean full-suite result.
+- Muted loopback receivers model a delayed programme and a +1.27 Hz B audio shift, responding to actual RF commands. Tests verify fractional USB/LSB correction, residual below 0.05 Hz on this fixture, no unsolicited/A tuning commands, fresh remeasurement, exact B log attribution, reset, clearing on mode/frequency changes, offset-zero preserving automatic alignment and RF trim, background playback and failed-ear isolation.
+- Three favorite shortcuts plus More are tested for single-row geometry at 320 dp with normal/double font size, direct activation and overflow selection. MW directory access remains available outside the MW band; only the channel preview is band-dependent. Binaural reception now sits beside MW stations directly below Play/Stop.
+- Background rerun: 60 seconds behind Home plus 60 seconds screen-off, zero radio/device underruns or dropped PCM; 380 ms adaptive target and 280 ms native buffer on that route. This is not a universal Bluetooth or synchronization claim.
+- Automated tests used loopback receivers only and preserved settings/logs. Finer correction increments and displayed digits do not establish hundredth-Hz accuracy on real programmes; real-receiver listening remains required.
+- Public APK copy failed because `/mnt/main/public` was unavailable. Local APK and phone installation are current.
+
 ## 0.10.0 — sideband-friendly comparison and frequency diagnostic
 
 - Build/lint and all 156 JVM tests passed (133 core, 23 app). New coverage includes positive/negative audio shifts, envelope acquisition, limited-band reception, zero-shift waveform preference, rejection of quiet/unrelated/carrier-only/out-of-range evidence, and preservation of an agreeing fine waveform delay.

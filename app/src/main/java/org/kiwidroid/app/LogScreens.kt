@@ -32,7 +32,7 @@ private fun stationKey(station: MwStation) = "${station.facilityId}/${station.kh
 /** MW stations inside the logged passband, most likely first when the receiver location is known. */
 internal fun logCandidates(db: MwStationDb?, entry: LogEntry, visibility: MwVisibility, now: Instant): List<Pair<MwStation, MwRanking?>> {
     if (db == null || entry.frequencyHz !in MW_BAND_HZ) return emptyList()
-    val tuning = Tuning(entry.frequencyHz, entry.mode, defaultPassbands() + (entry.mode to entry.passband))
+    val tuning = Tuning(entry.frequencyHz, entry.mode, defaultPassbands() + (entry.mode to entry.passband), entry.receiverTrimHundredthsHz)
     val chosen = entry.station?.let { s -> s.facilityId?.let { id -> s.khz?.let { db.station(id, it) } } }
     val stations = (listOfNotNull(chosen) + mwChannelsInPassband(tuning).flatMap { db.onChannel(it, visibility) })
         .distinctBy { it.facilityId to it.khz }
@@ -63,7 +63,8 @@ internal fun LogEditor(entry: LogEntry, isNew: Boolean, candidates: List<Pair<Mw
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (isNew) "Log reception" else "Edit log entry") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${formatLogTime(entry.utc)} · ${formatKhz(entry.frequencyHz)} kHz ${entry.mode.name} · ${entry.receiverName}",
+            Text("${formatLogTime(entry.utc)} · ${formatKhz(entry.frequencyHz)} kHz ${entry.mode.name} · ${entry.receiverName}" +
+                if (entry.receiverTrimHundredthsHz != 0) " · RF trim ${formatReceiverTrim(entry.receiverTrimHundredthsHz)}" else "",
                 style = MaterialTheme.typography.bodyMedium)
             Text(rssiSummary(entry), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("logRssi"))
             Text("Station", style = MaterialTheme.typography.titleSmall)

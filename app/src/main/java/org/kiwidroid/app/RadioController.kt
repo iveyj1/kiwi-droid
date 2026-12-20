@@ -29,6 +29,7 @@ data class RadioUiState(
     val audibleTuning: Tuning? = null,
     val retainedReceiver: Receiver? = null,
     val binaural: BinauralPlayback? = null,
+    val frequencyRequest: BinauralFrequencyRequest? = null,
     val previousFrequencyHz: Long? = null,
     val previousReceiverUrl: String? = null,
 ) {
@@ -37,7 +38,7 @@ data class RadioUiState(
             metrics == null || metrics.tuningCommand != settings.tuning.command() || metrics.settling || metrics.stale ||
             metrics.playback?.buffering == true || (settings.binauralEnabled &&
                 (binaural?.readyB != true || binaural.warming || binaural.metricsB?.settling != false ||
-                    binaural.metricsB?.tuningCommand != settings.tuning.command())))
+                    binaural.metricsB?.tuningCommand != (binaural.tuningB ?: settings.tuning).command())))
 }
 
 /** Process-scoped controls/settings; playback resources belong exclusively to PlaybackService. */
@@ -49,6 +50,7 @@ class RadioController(private val application: Application) {
     internal data class PlaybackRequest(val receiver: Receiver, val generation: Long, val cycle: Long)
     private var generation = 0L
     private var playbackCycle = 0L
+    private var frequencyRequestId = 0L
     private val mutableRequests = MutableStateFlow<PlaybackRequest?>(null)
     internal val requests = mutableRequests.asStateFlow()
     private val saves = Channel<Settings>(Channel.CONFLATED)
@@ -86,7 +88,7 @@ class RadioController(private val application: Application) {
 
     fun play() {
         if (!state.value.loaded || state.value.running) return
-        mutableState.update { it.copy(running = true, status = "Connecting…", metrics = null, message = null) }
+        mutableState.update { it.copy(running = true, status = "Connecting…", metrics = null, message = null, frequencyRequest = null) }
         mutableRequests.value = PlaybackRequest(state.value.settings.receiver, ++generation, ++playbackCycle)
         try {
             ContextCompat.startForegroundService(application, Intent(application, PlaybackService::class.java)
@@ -100,7 +102,7 @@ class RadioController(private val application: Application) {
         mutableRequests.value = null
         rssiWindow.clear()
         mutableState.update { it.copy(running = false, status = reason, metrics = null,
-            audibleReceiver = null, audibleTuning = null, retainedReceiver = null, binaural = null) }
+            audibleReceiver = null, audibleTuning = null, retainedReceiver = null, binaural = null, frequencyRequest = null) }
     }
 
     internal fun playbackChanged(playback: ReceiverPlayback) {
@@ -158,7 +160,7 @@ class RadioController(private val application: Application) {
             mutableRequests.value = null
             rssiWindow.clear()
             mutableState.update { it.copy(running = false, metrics = null, status = "Error", message = message,
-                audibleReceiver = null, audibleTuning = null, retainedReceiver = null, binaural = null) }
+                audibleReceiver = null, audibleTuning = null, retainedReceiver = null, binaural = null, frequencyRequest = null) }
         }
     }
 
@@ -172,6 +174,7 @@ class RadioController(private val application: Application) {
         if (pairChanged || next.tuning.command() != previous.tuning.command()) rssiWindow.clear()
         mutableState.update { it.copy(settings = next, message = null, notice = null,
             binaural = if (pairChanged) null else it.binaural, metrics = if (pairChanged) null else it.metrics,
+            frequencyRequest = if (pairChanged || next.tuning.command() != previous.tuning.command()) null else it.frequencyRequest,
             previousFrequencyHz = if (next.tuning.frequencyHz != previous.tuning.frequencyHz) previous.tuning.frequencyHz else it.previousFrequencyHz,
             previousReceiverUrl = if (next.receiver.baseUrl != previous.receiver.baseUrl) previous.receiver.locationKey else it.previousReceiverUrl) }
         saves.trySend(next)
@@ -211,12 +214,14 @@ class RadioController(private val application: Application) {
         if (sideB) {
             val s = state.value
             val receiver = requireNotNull(s.settings.binauralReceiver)
-            val metrics = s.binaural?.takeIf { s.settings.binauralEnabled && it.receiverB.baseUrl == receiver.baseUrl }
-                ?.metricsB?.takeIf { !it.stale && !it.settling && it.tuningCommand == s.settings.tuning.command() }
+            val dual = s.binaural?.takeIf { s.settings.binauralEnabled && it.receiverB.baseUrl == receiver.baseUrl }
+            val tuningB = dual?.tuningB?.takeIf { it.copy(receiverTrimHundredthsHz = 0).command() == s.settings.tuning.command() }
+            val metrics = dual?.metricsB?.takeIf { tuningB != null && !it.stale && !it.settling && it.tuningCommand == tuningB.command() }
             return draftLog().copy(receiverName = receiver.name, receiverUrl = receiver.url,
                 receiverLocation = s.settings.locationOf(receiver), frequencyHz = s.settings.tuning.frequencyHz,
                 mode = s.settings.tuning.mode, passband = s.settings.tuning.passband,
-                rssiDbm = metrics?.rssiDbm, rssiMinDbm = null, rssiMaxDbm = null)
+                rssiDbm = metrics?.rssiDbm, rssiMinDbm = null, rssiMaxDbm = null,
+                receiverTrimHundredthsHz = tuningB?.receiverTrimHundredthsHz ?: 0)
         }
         val settings = state.value.settings
         val receiver = state.value.audibleReceiver ?: settings.receiver
@@ -257,6 +262,20 @@ class RadioController(private val application: Application) {
         it.copy(stepHz = step)
     }
     fun setKeepReceiverSeconds(seconds: Int) = change { it.copy(keepReceiverSeconds = seconds) }
+    fun matchBinauralFrequency(reset: Boolean = false): Boolean {
+        val current = state.value
+        val dual = current.binaural
+        if (!current.running || !current.settings.binauralEnabled || dual == null ||
+            (if (reset) (dual.tuningB?.receiverTrimHundredthsHz ?: 0) == 0 else !dual.matchFrequencyReady)) {
+            mutableState.update { it.copy(message = if (reset) "No active B trim to reset" else dual?.frequencyMatchStatus ?: "Start both receivers first") }
+            return false
+        }
+        val request = BinauralFrequencyRequest(++frequencyRequestId, reset, current.settings.receiver,
+            checkNotNull(current.settings.binauralReceiver), current.settings.tuning.command())
+        mutableState.update { it.copy(frequencyRequest = request, message = null) }
+        return true
+    }
+
     fun configureBinaural(enabled: Boolean, receiverUrl: String?, controls: BinauralControls) = change {
         it.copy(binauralEnabled = enabled, binauralReceiverUrl = receiverUrl, binauralControls = controls)
     }

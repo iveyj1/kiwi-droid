@@ -11,6 +11,7 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
     private val binaural = BinauralPcm()
     private val aligner = AudioAligner()
     private var binauralControls = BinauralControls()
+    private var alignmentPaused = false
     private var fading: Input? = null
     private var fadeFrame = 0
     private val fadeLength = Protocol.OUTPUT_RATE / 50 // 20 ms
@@ -68,9 +69,20 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
 
     val alignmentStatus: AlignmentStatus @Synchronized get() = aligner.status.copy(appliedMs = binaural.appliedMs)
 
+    internal val frequencyEvidence: FrequencyEvidence @Synchronized get() = aligner.frequencyEvidence.let {
+        if (!alignmentPaused && aligner.status.matchMs != null) it else it.copy(hz = null)
+    }
+
+    @Synchronized fun pauseAlignment(paused: Boolean) {
+        if (paused != alignmentPaused) {
+            alignmentPaused = paused
+            aligner.invalidate(if (paused) "Waiting for frequency trim to settle" else "Collecting fresh audio after trim")
+        }
+    }
+
     /** Worker thread only: copy under lock, perform FFT without holding up AudioTrack. */
     fun updateAlignment() {
-        val snapshot = synchronized(this) { if (dual) aligner.snapshot() else null } ?: return
+        val snapshot = synchronized(this) { if (dual && !alignmentPaused) aligner.snapshot() else null } ?: return
         val match = ProgrammeComparison.compare(snapshot.a, snapshot.b, snapshot.lastDelayMs)
         synchronized(this) {
             if (dual) {
@@ -95,7 +107,7 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
         require(a == null || a in inputs)
         require(b == null || b in inputs)
         require(a == null || a !== b)
-        if (!dual || reset) pairStarted = false
+        if (!dual || reset) { pairStarted = false; alignmentPaused = false }
         binauralControls = controls
         aligner.configure(controls.automatic, reset || !dual)
         binaural.configure(controls, reset || !dual, aligner.correctionMs)
@@ -106,6 +118,7 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
     @Synchronized fun clearBinaural() {
         dual = false; pairA = null; pairB = null; pairStarted = false
         aligner.configure(false, true)
+        alignmentPaused = false
         inputs.forEach { it.trackClock = false }
     }
 
@@ -124,7 +137,7 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
             val a = pairA; val b = pairB
             val goodA = a?.ready == true; val goodB = b?.ready == true
             if (!pairStarted && (a == null || goodA) && (b == null || goodB)) pairStarted = true
-            aligner.offer(blocks[a], blocks[b], goodA && goodB)
+            if (!alignmentPaused) aligner.offer(blocks[a], blocks[b], goodA && goodB)
             if (!pairStarted) return ShortArray(count * 2)
             val sound = settings()
             fun audio(input: Input?, good: Boolean) = if (input != null && good)

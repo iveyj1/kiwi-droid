@@ -14,5 +14,6 @@ fun LogEntry.forStation(station: MwStation): LogEntry {
         station = LoggedStation.of(station, receiverLocation?.let { MwRanker.rank(station, it, utc) }, utc),
         rssiDbm = if (sameChannel) rssiDbm else null,
         rssiMinDbm = if (sameChannel) rssiMinDbm else null,
-        rssiMaxDbm = if (sameChannel) rssiMaxDbm else null)
+        rssiMaxDbm = if (sameChannel) rssiMaxDbm else null,
+        receiverTrimHundredthsHz = if (sameChannel) receiverTrimHundredthsHz else 0)
 }

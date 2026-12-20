@@ -121,7 +121,7 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                         val controls = settings.binauralControls
                         Text("A → ${if (controls.swap) "right" else "left"} · B → ${if (controls.swap) "left" else "right"}",
                             style = MaterialTheme.typography.labelSmall)
-                        Text(alignmentReadout(dual?.alignment, controls.automatic, controls.delayMs),
+                        Text(alignmentReadout(dual?.alignment, controls.automatic, controls.delayMs, dual?.tuningB?.receiverTrimHundredthsHz ?: 0),
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("alignmentStatus"))
                         if (state.running) {
                             dual?.errorA?.let { Text("A: $it", color = MaterialTheme.colorScheme.error) }
@@ -186,6 +186,15 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                 Text(if (state.running) "Stop" else if (state.status == "Error") "Retry" else "Play")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { stationsOpen = true }, enabled = state.loaded && stations.db != null,
+                    modifier = Modifier.weight(1f).testTag("mwStations")) { Text("MW stations") }
+                OutlinedButton(onClick = { binauralOpen = true }, enabled = state.loaded,
+                    modifier = Modifier.weight(1f).testTag("binauralSettings")) {
+                    Text("Binaural reception${if (settings.binauralEnabled) " · on" else ""}", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            MwFavoriteChips(settings.favorites, stations.db, state.loaded) { model.tuneToStation(it) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { editing = model.draftLog() to true }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).testTag("logButton")) { Text(if (settings.binauralEnabled) "Log A…" else "Log…") }
                 if (settings.binauralEnabled) OutlinedButton(onClick = { editing = model.draftLog(true) to true }, enabled = state.loaded,
@@ -193,7 +202,6 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                 OutlinedButton(onClick = { logbookOpen = true }, enabled = state.loaded,
                     modifier = Modifier.weight(1f).testTag("logbookButton")) { Text("Logbook (${log.size})") }
             }
-            MwFavoriteChips(settings.favorites, stations.db, state.loaded) { model.tuneToStation(it) }
             if (settings.tuning.frequencyHz in MW_BAND_HZ) MwStationPanel(settings.tuning, stations,
                 settings.mwVisibility, settings.receiverLocation, now, state.loaded) { stationsOpen = true }
             if (state.metrics?.playback?.focusSilenced == true) Text("Temporarily silenced by other audio; resumes automatically.",
@@ -210,8 +218,6 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                 SoundSwitch("Receiver audio", settings.sound.radioEnabled, state.loaded, "radioAudioSwitch") { model.setRadioAudio(it) }
                 SoundSwitch("RSSI beeps", settings.sound.tones.enabled, state.loaded, "rssiToneSwitch") { model.setRssiTones(it) }
                 OutlinedButton(onClick = { soundOpen = true }, enabled = state.loaded, modifier = Modifier.fillMaxWidth()) { Text("Sound settings") }
-                OutlinedButton(onClick = { binauralOpen = true }, enabled = state.loaded,
-                    modifier = Modifier.fillMaxWidth().testTag("binauralSettings")) { Text("Binaural reception${if (settings.binauralEnabled) " · on" else ""}") }
                 val retention = listOf(0, 15, 30, 60, 120, 300, 600)
                 Choice("Keep previous receiver", if (settings.keepReceiverSeconds == 0) "Off" else "${settings.keepReceiverSeconds} s",
                     retention.map { if (it == 0) "Off" else "$it s" }, state.loaded && !settings.binauralEnabled, Modifier.fillMaxWidth()) {
@@ -285,7 +291,8 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
             onDelete = { model.deleteLog(entry.id); editing = null })
     }
 
-    if (binauralOpen) BinauralEditor(settings, state.binaural, { binauralOpen = false }) { enabled, url, controls ->
+    if (binauralOpen) BinauralEditor(settings, state.binaural, { binauralOpen = false },
+        { reset -> model.matchBinauralFrequency(reset) }) { enabled, url, controls ->
         if (model.configureBinaural(enabled, url, controls)) null else model.state.value.message ?: "Could not apply settings"
     }
     if (soundOpen) SoundEditor(settings.sound,

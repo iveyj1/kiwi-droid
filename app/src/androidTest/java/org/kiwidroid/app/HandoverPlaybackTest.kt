@@ -29,13 +29,13 @@ import org.kiwidroid.core.*
 class HandoverPlaybackTest {
     @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private class ReceiverStub(private val signalShift: Int? = null, frequencyShiftHz: Double = 0.0) : AutoCloseable {
+    private class ReceiverStub(private val signalShift: Int? = null, private val frequencyShiftHz: Double = 0.0) : AutoCloseable {
         val silence = AtomicBoolean(false)
-        private val noise = if (signalShift == null) ShortArray(0) else kotlin.random.Random(127).let { random ->
-            // Analytic multi-tone programme; 0.1 Hz spacing makes the ten-second loop continuous.
-            val samples = DoubleArray(120000)
+        private fun signal(shiftHz: Double): ShortArray = if (signalShift == null) ShortArray(0) else kotlin.random.Random(127).let { random ->
+            // A hundred-second loop preserves phase continuity for 0.01 Hz RF trims.
+            val samples = DoubleArray(1200000)
             repeat(90) {
-                val frequency = random.nextInt(1200, 7300) / 10.0 + frequencyShiftHz
+                val frequency = random.nextInt(1200, 7300) / 10.0 + shiftHz
                 val phase = random.nextDouble(-Math.PI, Math.PI)
                 val angle = 2 * Math.PI * frequency / 12000
                 val cr = kotlin.math.cos(angle); val ci = kotlin.math.sin(angle)
@@ -47,6 +47,8 @@ class HandoverPlaybackTest {
             }
             ShortArray(samples.size) { samples[it].toInt().toShort() }
         }
+        private val noise = AtomicReference(signal(frequencyShiftHz))
+        private var currentShift = frequencyShiftHz
         val server = MockWebServer()
         val audio = AtomicBoolean(true)
         val closed = AtomicBoolean(false)
@@ -59,6 +61,12 @@ class HandoverPlaybackTest {
             server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
                 override fun onMessage(ws: WebSocket, text: String) {
                     commands.add(text)
+                    if (signalShift != null && text.startsWith("SET mod=")) {
+                        val khz = text.substringAfter("freq=").substringBefore(' ').toDouble()
+                        val trimHz = Math.round((khz - Math.round(khz)) * 100000) / 100.0
+                        val shift = frequencyShiftHz + if (text.startsWith("SET mod=lsb ")) trimHz else -trimHz
+                        if (kotlin.math.abs(shift - currentShift) > .001) { noise.set(signal(shift)); currentShift = shift }
+                    }
                     if (text.startsWith("SET auth")) ws.send("MSG badp=0 audio_rate=12000 sample_rate=12000")
                     if (text == "SET compression=0") socket.set(ws)
                 }
@@ -70,8 +78,10 @@ class HandoverPlaybackTest {
                     put("SND".toByteArray()); put(0.toByte())
                     order(ByteOrder.LITTLE_ENDIAN); putInt(seq.incrementAndGet())
                     order(ByteOrder.BIG_ENDIAN); putShort(850.toShort())
-                    if (signalShift != null && !silence.get()) for (frame in 0 until 480)
-                        putShort(noise[((seq.get() - 1) * 480 + frame + signalShift).mod(noise.size)])
+                    if (signalShift != null && !silence.get()) {
+                        val samples = noise.get()
+                        for (frame in 0 until 480) putShort(samples[((seq.get() - 1) * 480 + frame + signalShift).mod(samples.size)])
+                    }
                 }.array().toByteString())
             }, 0, 40, TimeUnit.MILLISECONDS)
         }
@@ -85,7 +95,7 @@ class HandoverPlaybackTest {
         val original = radio.state.value.settings
         val device = UiDevice.getInstance(instrumentation)
         var added = 0
-        ReceiverStub(0).use { a -> ReceiverStub(-1200, frequencyShiftHz = 1.3).use { b ->
+        ReceiverStub(0).use { a -> ReceiverStub(-1200, frequencyShiftHz = 1.27).use { b ->
             val urlA = a.server.url("/").toString()
             val urlB = b.server.url("/").toString()
             try {
@@ -122,6 +132,7 @@ class HandoverPlaybackTest {
                 assertEquals(1.3, radio.state.value.binaural!!.alignment.frequencyOffsetHz!!, .3)
                 rule.onNodeWithTag("binauralAlignment").assertTextContains("Tracking", substring = true)
                 rule.onNodeWithTag("binauralAlignment").assertTextContains("envelope (coarse)", substring = true)
+                rule.onNodeWithTag("matchBFrequency").assertIsNotEnabled() // AM must never be RF matched
                 // Comparison/diagnostics must not retune either receiver.
                 assertTrue(a.commands.filter { it.startsWith("SET mod=") }.all { it == radio.state.value.settings.tuning.command() })
                 assertTrue(b.commands.filter { it.startsWith("SET mod=") }.all { it == radio.state.value.settings.tuning.command() })
@@ -139,6 +150,46 @@ class HandoverPlaybackTest {
                 await { a.commands.contains(command) && b.commands.contains(command) && !radio.state.value.transitioning }
                 assertEquals(2, a.server.requestCount); assertEquals(2, b.server.requestCount)
                 await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.TRACKING }
+                await { radio.state.value.binaural?.matchFrequencyReady == true }
+                rule.onNodeWithTag("binauralSettings").performScrollTo().performClick()
+                val aTuneCount = a.commands.count { it.startsWith("SET mod=") }
+                rule.onNodeWithTag("matchBFrequency").performScrollTo().assertIsEnabled().performClick()
+                await { (radio.state.value.binaural?.tuningB?.receiverTrimHundredthsHz ?: 0) > 0 }
+                val usbTrim = radio.state.value.binaural!!.tuningB!!.receiverTrimHundredthsHz
+                assertTrue("USB trim: $usbTrim", usbTrim in 124..129)
+                assertFalse(radio.state.value.binaural!!.matchFrequencyReady)
+                instrumentation.runOnMainSync { assertFalse(radio.matchBinauralFrequency()) }
+                await { !radio.state.value.transitioning && radio.state.value.binaural?.alignment?.frequencyOffsetHz?.let { kotlin.math.abs(it) < .05 } == true }
+                assertEquals(aTuneCount, a.commands.count { it.startsWith("SET mod=") })
+                assertTrue(b.commands.contains(radio.state.value.settings.tuning.copy(receiverTrimHundredthsHz = usbTrim).command()))
+                assertEquals(960000L, radio.state.value.settings.tuning.frequencyHz)
+                assertEquals(usbTrim, radio.draftLog(true).receiverTrimHundredthsHz)
+                assertEquals(0, radio.draftLog().receiverTrimHundredthsHz)
+                assertNotNull(radio.draftLog(true).rssiDbm)
+                val fineDelay = radio.state.value.binaural!!.alignment.matchMs
+                rule.onNodeWithTag("zeroBinauralOffset").performScrollTo().performClick()
+                await { radio.state.value.settings.binauralControls.delayMs == 0 }
+                assertTrue(radio.state.value.settings.binauralControls.automatic)
+                assertEquals(usbTrim, radio.state.value.binaural!!.tuningB!!.receiverTrimHundredthsHz)
+                assertNotNull(fineDelay)
+                assertNotNull(radio.state.value.binaural!!.alignment.matchMs)
+                rule.onNodeWithTag("resetBTrim").performScrollTo().assertIsEnabled().performClick()
+                await { radio.state.value.binaural?.tuningB?.receiverTrimHundredthsHz == 0 && !radio.state.value.transitioning }
+                await { radio.state.value.binaural?.matchFrequencyReady == true }
+                rule.onNodeWithTag("matchBFrequency").performScrollTo().performClick()
+                await { (radio.state.value.binaural?.tuningB?.receiverTrimHundredthsHz ?: 0) > 0 }
+                instrumentation.runOnMainSync { assertTrue(radio.setMode(Mode.LSB)) }
+                await { radio.state.value.binaural?.tuningB?.receiverTrimHundredthsHz == 0 && radio.state.value.binaural?.matchFrequencyReady == true }
+                rule.onNodeWithTag("matchBFrequency").performScrollTo().performClick()
+                await { (radio.state.value.binaural?.tuningB?.receiverTrimHundredthsHz ?: 0) < 0 }
+                val lsbTrim = radio.state.value.binaural!!.tuningB!!.receiverTrimHundredthsHz
+                assertTrue("LSB trim: $lsbTrim", lsbTrim in -129..-124)
+                await { !radio.state.value.transitioning && radio.state.value.binaural?.alignment?.frequencyOffsetHz?.let { kotlin.math.abs(it) < .05 } == true }
+                assertTrue(b.commands.contains(radio.state.value.settings.tuning.copy(receiverTrimHundredthsHz = lsbTrim).command()))
+                instrumentation.runOnMainSync { assertTrue(radio.tune("970")) }
+                await { radio.state.value.binaural?.tuningB?.receiverTrimHundredthsHz == 0 && !radio.state.value.transitioning }
+                rule.onNodeWithText("Close").performClick()
+                rule.onNodeWithTag("tuned").performScrollTo().assertTextEquals("Tuned: 970.000 kHz")
                 val baselineA = radio.state.value.metrics!!.playback!!
                 val baselineB = radio.state.value.binaural!!.metricsB!!.playback!!
                 // Keep this test unlocked for the following UI tests; the final background test owns screen-off.
@@ -244,7 +295,7 @@ class HandoverPlaybackTest {
         } }
     }
     private fun await(condition: () -> Boolean) {
-        val deadline = SystemClock.elapsedRealtime() + 10000
+        val deadline = SystemClock.elapsedRealtime() + 20000
         while (!condition() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(25)
         assertTrue("Timed out", condition())
     }

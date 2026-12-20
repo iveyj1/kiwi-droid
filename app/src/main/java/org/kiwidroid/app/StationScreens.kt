@@ -10,6 +10,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
@@ -43,21 +46,32 @@ internal fun MwStationPanel(tuning: Tuning, directory: StationDirectoryState, vi
                     style = MaterialTheme.typography.bodySmall)
             }
         }
-        OutlinedButton(onClick = onOpen, enabled = enabled && db != null,
-            modifier = Modifier.fillMaxWidth().testTag("mwStations")) { Text("MW stations") }
     }
 }
 
-/** User-created shortcuts, shown on every band only once something has been starred. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Three direct shortcuts and an overflow selector, always on one line. */
 @Composable
 internal fun MwFavoriteChips(favorites: List<MwFavorite>, db: MwStationDb?, enabled: Boolean, onTune: (Int) -> Unit) {
     if (favorites.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        favorites.sortedBy { it.khz }.forEach { favorite ->
-            val call = db?.station(favorite.facilityId, favorite.khz)?.label ?: favorite.call
-            AssistChip(onClick = { onTune(favorite.khz) }, label = { Text("${favorite.khz} $call") }, enabled = enabled,
-                modifier = Modifier.testTag("favoriteChip"))
+    val sorted = favorites.sortedBy { it.khz }
+    var more by remember { mutableStateOf(false) }
+    fun label(favorite: MwFavorite) = "${favorite.khz} " + (db?.station(favorite.facilityId, favorite.khz)?.label ?: favorite.call)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        sorted.take(3).forEach { favorite ->
+            OutlinedButton(onClick = { onTune(favorite.khz) }, enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("favoriteChip")
+                    .semantics { contentDescription = "Tune ${label(favorite)}" }) {
+                Text(label(favorite), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Box {
+            TextButton(onClick = { more = true }, enabled = enabled && sorted.size > 3,
+                modifier = Modifier.widthIn(min = 48.dp).testTag("moreFavorites")) { Text("More") }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                sorted.drop(3).forEach { favorite -> DropdownMenuItem(text = { Text(label(favorite)) },
+                    onClick = { more = false; onTune(favorite.khz) }) }
+            }
         }
     }
 }
