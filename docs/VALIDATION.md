@@ -1,5 +1,13 @@
 # Validation record
 
+## 0.11.2 — recoverable audio receive-queue overflow
+
+- User reported sticky audio loss with `Receive queue overflow; reconnect`, apparently worse approaching screen lock or while locked. The confirmed code path closed the session whenever its 64-event transport inbox filled; the cause of the reported screen-lock correlation has not been established.
+- Replaced that inbox with a bounded, ordered queue which evicts only the oldest audio packet under pressure. Control/authentication events are preserved in order; control-only overflow remains fatal. Socket closure, malformed data and timeouts retain their existing error behavior. No automatic reconnection or receiver-slot increase was added.
+- Timer/health/keepalive work takes priority over an already-ready receive backlog. Added separate per-receiver receive-queue drop counters under Audio & diagnostics. Existing device-sized jitter/native buffers and power locks are unchanged.
+- All 171 JVM tests passed (146 core, 25 app), with lint and APK/test-APK builds. New coverage includes bounded 10,000-packet bursts, control preservation, cancellation/error delivery, and a real loopback WebSocket with deliberately stalled decoding: packets drop, then audio/RSSI and tuning recover on the same socket.
+- Installed over wireless ADB on Pixel 8 Pro. Phone test execution stopped at the UI tests because the secure keyguard was showing (`No compose hierarchies found`). Phone validation is pending user unlock, including a new dual-receiver transport-burst recovery assertion and the existing screen-off test. No device pass is claimed for this build yet.
+
 ## 0.11.1 — fine B frequency matching and compact controls
 
 - Build/lint and all 165 JVM tests passed (140 core, 25 app). Coverage includes signed USB/LSB correction, exact 0.01 Hz wire formatting, five spaced estimates over ≥3 seconds, ≤0.04 Hz spread, stale/invalid/rapidly repeated evidence, range limits, request context, effective-command settling, and exact log/CSV trim with legacy migration.

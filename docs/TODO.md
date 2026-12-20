@@ -5,3 +5,9 @@
 - [x] Show up to **three favorite activation buttons** and a **More** selection button together on one line.
 - [x] Display audio-frequency estimates to **0.01 Hz**; support **0.01 Hz** B correction steps with longer averaging and stronger stability checks. Preserve exact trim in logs/CSV.
 - [ ] Publish the APK when `/mnt/main/public` is available; local build and phone installation are complete.
+
+## 0.11.2 receive-queue recovery
+
+- [x] Keep bounded audio-queue congestion recoverable without dropping control messages or reconnecting.
+- [x] Add drop diagnostics and stalled-consumer/burst JVM regression tests.
+- [ ] Complete phone burst/background tests after the user unlocks the secure keyguard.

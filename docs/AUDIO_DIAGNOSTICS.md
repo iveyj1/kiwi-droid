@@ -1,5 +1,11 @@
 # Playback buffering and diagnostics
 
+## Receive-queue congestion (0.11.2)
+
+The transport inbox remains bounded to 64 events. Previously, filling it terminated the connection with `Receive queue overflow; reconnect`, so a temporary decoding/scheduling stall could leave an ear permanently silent. It now evicts the oldest queued **audio** packet and keeps receiving. Authentication/control messages retain their order and are never silently discarded; a control-only flood still fails safely. This avoids a forced reconnect, not the audible gap caused by lost audio.
+
+**Audio & diagnostics → Receive queue drops** shows separate A/B packet counts. These are distinct from ADC overloads, PCM backlog drops and AudioTrack underruns. Sequence-number gaps may also count these discarded audio packets. Keepalive/health/metrics ticks cannot be starved by a continuously ready receive backlog. Device-sized buffering, clock tracking and wake/Wi-Fi locks are unchanged. Actual disconnections/timeouts still require Play/Stop recovery; no additional receiver slots are used.
+
 ## Why zero missing frames can still sound broken
 
 `missing frames` counts gaps in Kiwi SND sequence numbers. It does not measure when packets arrive, locally inserted silence, device output scheduling, or Bluetooth link problems. A perfectly ordered WebSocket stream can arrive in bursts and still exhaust an undersized playback queue.

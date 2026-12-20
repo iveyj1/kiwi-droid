@@ -226,6 +226,9 @@ private fun RadioScreen(state: RadioUiState, stations: StationDirectoryState, lo
                 state.metrics?.let { m ->
                     Text(String.format(Locale.ROOT, "Source %.2f Hz · %d ch · missing frames %d · ADC overloads %d",
                         m.sourceRate, m.channels, m.missingFrames, m.adcOverflows), style = MaterialTheme.typography.bodySmall)
+                    Text("Receive queue drops: A ${m.receiveQueueDrops}" +
+                        if (settings.binauralEnabled) " · B ${state.binaural?.metricsB?.receiveQueueDrops ?: 0}" else "",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("receiveQueueDrops"))
                     m.playback?.let { audio ->
                         Text("Local underruns ${audio.radioUnderruns} · device underruns ${audio.deviceUnderruns} · dropped audio ${audio.droppedAudioMs} ms",
                             Modifier.testTag("audioDiagnostics"), style = MaterialTheme.typography.bodySmall)

@@ -51,6 +51,52 @@ class KiwiSessionTest {
         }
     }
 
+    @Test fun `receive overflow recovers on same socket after a stalled consumer`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"ts":123}"""))
+            val socket = CompletableDeferred<WebSocket>()
+            val commands = CopyOnWriteArrayList<String>()
+            server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onMessage(ws: WebSocket, text: String) {
+                    commands += text
+                    if (text.startsWith("SET auth")) ws.send("MSG badp=0 audio_rate=12000 sample_rate=12000")
+                    if (text == "SET compression=0") { socket.complete(ws); ws.send(sndPacket(1).toByteString()) }
+                }
+                override fun onClosing(ws: WebSocket, code: Int, reason: String) { ws.close(code, reason) }
+            }))
+            val entered = CompletableDeferred<Unit>()
+            val release = java.util.concurrent.CountDownLatch(1)
+            val base = FakeSink()
+            val sink = object : AudioSink by base {
+                override fun offer(samples: ShortArray, channels: Int) {
+                    if (entered.complete(Unit)) check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    base.offer(samples, channels)
+                }
+            }
+            val tuning = MutableStateFlow(Tuning())
+            val metrics = MutableStateFlow<SessionMetrics?>(null)
+            val job = launch(Dispatchers.IO) {
+                KiwiSession().run(Receiver("Burst", server.url("/").toString()), tuning, sink) { metrics.value = it }
+            }
+            try {
+                withTimeout(5000) { entered.await() }
+                val ws = socket.await()
+                for (seq in 2L..1025L) assertTrue(ws.send(sndPacket(seq).toByteString()))
+                withTimeout(5000) { while (ws.queueSize() != 0L) delay(10) }
+                delay(300) // let the independent WebSocket reader deliver the burst while decoding is blocked
+                release.countDown()
+                withTimeout(5000) { while ((metrics.value?.receiveQueueDrops ?: 0) == 0L) delay(10) }
+                ws.send(sndPacket(1026, smeter = 970).toByteString())
+                withTimeout(5000) { while (metrics.value?.rssiDbm != -30.0) delay(10) }
+                assertTrue(metrics.value!!.missingFrames > 0)
+                assertTrue(job.isActive)
+                tuning.value = tuning.value.step(100)
+                withTimeout(5000) { while (tuning.value.command() !in commands) delay(10) }
+                assertEquals(2, server.requestCount) // /VER and original WebSocket only
+            } finally { release.countDown(); job.cancelAndJoin() }
+        }
+    }
+
     private class FakeSink : AudioSink {
         var rate: Double? = null
         var closed = false

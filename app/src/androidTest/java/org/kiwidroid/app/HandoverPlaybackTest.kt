@@ -73,18 +73,20 @@ class HandoverPlaybackTest {
                 override fun onClosing(ws: WebSocket, code: Int, reason: String) { closed.set(true); ws.close(code, reason) }
                 override fun onFailure(ws: WebSocket, t: Throwable, response: okhttp3.Response?) { closed.set(true) }
             }))
-            executor.scheduleAtFixedRate({
-                if (audio.get()) socket.get()?.send(ByteBuffer.allocate(10 + 480 * 2).apply {
-                    put("SND".toByteArray()); put(0.toByte())
-                    order(ByteOrder.LITTLE_ENDIAN); putInt(seq.incrementAndGet())
-                    order(ByteOrder.BIG_ENDIAN); putShort(850.toShort())
-                    if (signalShift != null && !silence.get()) {
-                        val samples = noise.get()
-                        for (frame in 0 until 480) putShort(samples[((seq.get() - 1) * 480 + frame + signalShift).mod(samples.size)])
-                    }
-                }.array().toByteString())
-            }, 0, 40, TimeUnit.MILLISECONDS)
+            executor.scheduleAtFixedRate(::sendFrame, 0, 40, TimeUnit.MILLISECONDS)
         }
+        private fun sendFrame() {
+            if (audio.get()) socket.get()?.send(ByteBuffer.allocate(10 + 480 * 2).apply {
+                put("SND".toByteArray()); put(0.toByte())
+                order(ByteOrder.LITTLE_ENDIAN); putInt(seq.incrementAndGet())
+                order(ByteOrder.BIG_ENDIAN); putShort(850.toShort())
+                if (signalShift != null && !silence.get()) {
+                    val samples = noise.get()
+                    for (frame in 0 until 480) putShort(samples[((seq.get() - 1) * 480 + frame + signalShift).mod(samples.size)])
+                }
+            }.array().toByteString())
+        }
+        fun burst() { executor.execute { repeat(4096) { sendFrame() } } }
         override fun close() { executor.shutdownNow(); runCatching { socket.get()?.close(1000, "Done") }; server.close() }
     }
 
@@ -198,6 +200,14 @@ class HandoverPlaybackTest {
                 assertEquals(baselineA.radioUnderruns, radio.state.value.metrics!!.playback!!.radioUnderruns)
                 assertEquals(baselineB.radioUnderruns, radio.state.value.binaural!!.metricsB!!.playback!!.radioUnderruns)
                 assertEquals(baselineA.deviceUnderruns, radio.state.value.metrics!!.playback!!.deviceUnderruns)
+                // A batched transport burst may shed old audio but must not make an ear permanently fail.
+                val beforeDrops = radio.state.value.binaural!!.metricsB!!.receiveQueueDrops
+                b.burst()
+                await { (radio.state.value.binaural?.metricsB?.receiveQueueDrops ?: 0) > beforeDrops }
+                await { radio.state.value.binaural?.readyB == true }
+                assertTrue(radio.state.value.running)
+                assertNull(radio.state.value.binaural!!.errorB)
+                assertEquals(2, b.server.requestCount)
                 b.socket.get()!!.close(1000, "Test failure")
                 await { radio.state.value.binaural?.errorB != null }
                 assertTrue(radio.state.value.binaural!!.readyA)

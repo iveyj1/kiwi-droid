@@ -44,6 +44,8 @@ data class SessionMetrics(
     val tuningCommand: String? = null,
     /** Estimated buffer drain after a command, not a receiver acknowledgement. */
     val settling: Boolean = false,
+    /** Audio packets discarded from the bounded transport inbox, not an ADC overflow. */
+    val receiveQueueDrops: Long = 0,
 )
 
 /** One run == one connection. Caller cancels and joins it before switching receivers. */
@@ -65,7 +67,10 @@ class KiwiSession(
         onMetrics: (SessionMetrics) -> Unit,
     ): Unit = coroutineScope {
         var socket: WebSocket? = null
-        val events = Channel<Event>(64)
+        val events = ReceiverEventQueue<Event>(64) {
+            it is Event.Message && it.bytes.size >= 3 && it.bytes[0] == 'S'.code.toByte() &&
+                it.bytes[1] == 'N'.code.toByte() && it.bytes[2] == 'D'.code.toByte()
+        }
         val ticks = Channel<Unit>(Channel.CONFLATED)
         var timer: kotlinx.coroutines.Job? = null
         var tuningWatcher: kotlinx.coroutines.Job? = null
@@ -74,8 +79,8 @@ class KiwiSession(
             val stamp = fetchTimestamp(receiver)
             val url = receiver.baseUrl.newBuilder().encodedPath("/ws/kiwi/$stamp/SND").build()
             fun enqueue(event: Event) {
-                if (events.trySend(event).isFailure) {
-                    events.close(ProtocolException("Receive queue overflow; reconnect"))
+                if (!events.offer(event)) {
+                    events.close(ProtocolException("Receiver control queue overflow; reconnect"))
                 }
             }
             socket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
@@ -138,7 +143,28 @@ class KiwiSession(
             while (isActive) {
                 select<Unit> {
                     changes.onReceive { applyTuning() }
-                    events.onReceive { event ->
+                    // A sustained packet burst must not starve keepalives, health checks or metrics.
+                    ticks.onReceive {
+                        val now = monotonicMs()
+                        if (!started && now - connectedAt > 10_000) {
+                            throw IOException("Timed out waiting for authentication/audio setup")
+                        }
+                        if (started && now - lastAudio > 10_000) throw IOException("Audio stream timed out")
+                        if (handshake.ready) {
+                            if (now - lastKeepalive >= 30_000) {
+                                send("SET keepalive")
+                                lastKeepalive = now
+                            }
+                        }
+                        if (started) {
+                            sink.checkHealth()
+                            onMetrics(SessionMetrics(lastRssi, now - lastAudio >= 2000,
+                                sequences.missing, overflowCount, checkNotNull(handshake.sampleRate), sink.playbackDiagnostics(), lastChannels,
+                                sentTuning?.command(), now < settleUntil || lastAudio <= sentAt, events.droppedAudioPackets))
+                        }
+                    }
+                    events.available.onReceive {
+                        val event = events.poll() ?: return@onReceive
                         when (event) {
                             Event.Open -> send("SET auth t=kiwi p=")
                             is Event.Message -> when (Protocol.tag(event.bytes)) {
@@ -171,25 +197,6 @@ class KiwiSession(
                                 }
                                 // Other Kiwi metadata tags do not carry MVP audio.
                             }
-                        }
-                    }
-                    ticks.onReceive {
-                        val now = monotonicMs()
-                        if (!started && now - connectedAt > 10_000) {
-                            throw IOException("Timed out waiting for authentication/audio setup")
-                        }
-                        if (started && now - lastAudio > 10_000) throw IOException("Audio stream timed out")
-                        if (handshake.ready) {
-                            if (now - lastKeepalive >= 30_000) {
-                                send("SET keepalive")
-                                lastKeepalive = now
-                            }
-                        }
-                        if (started) {
-                            sink.checkHealth()
-                            onMetrics(SessionMetrics(lastRssi, now - lastAudio >= 2000,
-                                sequences.missing, overflowCount, checkNotNull(handshake.sampleRate), sink.playbackDiagnostics(), lastChannels,
-                                sentTuning?.command(), now < settleUntil || lastAudio <= sentAt))
                         }
                     }
                 }
