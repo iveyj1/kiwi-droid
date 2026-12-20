@@ -1,5 +1,14 @@
 # Validation record
 
+## 0.10.0 — sideband-friendly comparison and frequency diagnostic
+
+- Build/lint and all 156 JVM tests passed (133 core, 23 app). New coverage includes positive/negative audio shifts, envelope acquisition, limited-band reception, zero-shift waveform preference, rejection of quiet/unrelated/carrier-only/out-of-range evidence, and preservation of an agreeing fine waveform delay.
+- All 12 phone tests passed over wireless ADB on Pixel 8 Pro / Android 17. The binaural test uses a known delayed synthetic multi-tone programme with B shifted +1.3 Hz, muted at the output. It verifies envelope acquisition, the signed diagnostic within 0.3 Hz, no unsolicited tuning commands, quiet-audio hold/recovery, retuning, separate logging and failed-ear isolation.
+- The comparison remained active during 30 seconds Home with no radio/device underrun growth. Final ordinary Home/screen-off playback recorded zero radio/device underruns and zero dropped audio (520 ms target, 420 ms native buffer on this route).
+- An initial phone run lost its Compose hierarchy; the targeted test and final complete suite passed after returning the phone to Home. No live receiver slots used; settings/logs preserved.
+- User reports good AM alignment and weaker USB/LSB acquisition on 0.9.0. Improvement with real receivers, accuracy of inferred frequency mismatch and subjective spatial effects still need listening checks. The displayed Hz value is audio-only evidence, not proof of RF carrier error; no frequency correction is applied.
+
+
 ## 0.9.0 — automatic programme alignment and live controls
 
 - Build/lint and all 150 JVM tests passed (128 core, 22 app). Correlation coverage includes both lag signs, ±2 second boundaries, fractional estimates, gain/polarity/DC/noise, quiet/unrelated/repetitive rejection, confirmation/hold, retune generations, and gap-free offset changes.

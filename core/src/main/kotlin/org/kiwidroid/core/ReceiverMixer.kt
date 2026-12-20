@@ -71,7 +71,7 @@ class ReceiverMixer(private val deviceFrames: Int, private val settings: () -> S
     /** Worker thread only: copy under lock, perform FFT without holding up AudioTrack. */
     fun updateAlignment() {
         val snapshot = synchronized(this) { if (dual) aligner.snapshot() else null } ?: return
-        val match = AudioCorrelation.compare(snapshot.a, snapshot.b)
+        val match = ProgrammeComparison.compare(snapshot.a, snapshot.b, snapshot.lastDelayMs)
         synchronized(this) {
             if (dual) {
                 aligner.accept(snapshot, match)

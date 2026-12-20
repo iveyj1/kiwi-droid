@@ -29,10 +29,23 @@ import org.kiwidroid.core.*
 class HandoverPlaybackTest {
     @get:Rule val singleReceiver = SingleReceiverModeRule()
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private class ReceiverStub(private val signalShift: Int? = null) : AutoCloseable {
+    private class ReceiverStub(private val signalShift: Int? = null, frequencyShiftHz: Double = 0.0) : AutoCloseable {
         val silence = AtomicBoolean(false)
         private val noise = if (signalShift == null) ShortArray(0) else kotlin.random.Random(127).let { random ->
-            ShortArray(120000) { random.nextInt(-8000, 8000).toShort() }
+            // Analytic multi-tone programme; 0.1 Hz spacing makes the ten-second loop continuous.
+            val samples = DoubleArray(120000)
+            repeat(90) {
+                val frequency = random.nextInt(1200, 7300) / 10.0 + frequencyShiftHz
+                val phase = random.nextDouble(-Math.PI, Math.PI)
+                val angle = 2 * Math.PI * frequency / 12000
+                val cr = kotlin.math.cos(angle); val ci = kotlin.math.sin(angle)
+                var r = kotlin.math.cos(phase); var im = kotlin.math.sin(phase)
+                for (i in samples.indices) {
+                    samples[i] += 160 * r
+                    val next = r * cr - im * ci; im = r * ci + im * cr; r = next
+                }
+            }
+            ShortArray(samples.size) { samples[it].toInt().toShort() }
         }
         val server = MockWebServer()
         val audio = AtomicBoolean(true)
@@ -72,7 +85,7 @@ class HandoverPlaybackTest {
         val original = radio.state.value.settings
         val device = UiDevice.getInstance(instrumentation)
         var added = 0
-        ReceiverStub(0).use { a -> ReceiverStub(-1200).use { b ->
+        ReceiverStub(0).use { a -> ReceiverStub(-1200, frequencyShiftHz = 1.3).use { b ->
             val urlA = a.server.url("/").toString()
             val urlB = b.server.url("/").toString()
             try {
@@ -104,7 +117,14 @@ class HandoverPlaybackTest {
                 rule.waitForIdle()
                 await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.TRACKING }
                 assertTrue(kotlin.math.abs(radio.state.value.binaural!!.alignment.matchMs!!) < 250)
+                assertEquals(AlignmentMethod.ENVELOPE, radio.state.value.binaural!!.alignment.method)
+                await { radio.state.value.binaural?.alignment?.frequencyOffsetHz != null }
+                assertEquals(1.3, radio.state.value.binaural!!.alignment.frequencyOffsetHz!!, .3)
                 rule.onNodeWithTag("binauralAlignment").assertTextContains("Tracking", substring = true)
+                rule.onNodeWithTag("binauralAlignment").assertTextContains("envelope (coarse)", substring = true)
+                // Comparison/diagnostics must not retune either receiver.
+                assertTrue(a.commands.filter { it.startsWith("SET mod=") }.all { it == radio.state.value.settings.tuning.command() })
+                assertTrue(b.commands.filter { it.startsWith("SET mod=") }.all { it == radio.state.value.settings.tuning.command() })
                 rule.onNodeWithText("Close").performClick()
                 b.silence.set(true)
                 await { radio.state.value.binaural?.alignment?.mode == AlignmentMode.HOLDING }

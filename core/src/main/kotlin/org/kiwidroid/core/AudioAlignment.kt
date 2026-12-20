@@ -3,8 +3,10 @@ package org.kiwidroid.core
 import kotlin.math.*
 
 enum class AlignmentMode { MANUAL, ACQUIRING, TRACKING, HOLDING }
+enum class AlignmentMethod { WAVEFORM, ENVELOPE }
 data class AlignmentStatus(val mode: AlignmentMode = AlignmentMode.MANUAL, val matchMs: Double? = null,
-    val appliedMs: Double = 0.0, val confidence: Double = 0.0, val reason: String = "")
+    val appliedMs: Double = 0.0, val confidence: Double = 0.0, val reason: String = "",
+    val method: AlignmentMethod = AlignmentMethod.WAVEFORM, val frequencyOffsetHz: Double? = null)
 
 /** FFT normalized cross-correlation of one second against a five-second search history.
  * Positive lag means B is later: delay A to match. Arrays are at 2 kHz, band limited by the tap.
@@ -12,7 +14,8 @@ data class AlignmentStatus(val mode: AlignmentMode = AlignmentMode.MANUAL, val m
 internal object AudioCorrelation {
     const val RATE = 2000
     const val HISTORY = RATE * 5
-    data class Match(val delayMs: Double, val score: Double, val reliable: Boolean, val reason: String)
+    data class Match(val delayMs: Double, val score: Double, val reliable: Boolean, val reason: String,
+        val method: AlignmentMethod = AlignmentMethod.WAVEFORM, val frequencyOffsetHz: Double? = null)
     fun compare(a: DoubleArray, b: DoubleArray): Match {
         require(a.size == HISTORY && b.size == HISTORY)
         val n = RATE
@@ -53,7 +56,7 @@ internal object AudioCorrelation {
             if (best < 0.65) "Weak match" else if (!good) "Ambiguous audio" else "")
     }
 
-    private fun fft(real: DoubleArray, imaginary: DoubleArray, inverse: Boolean) {
+    internal fun fft(real: DoubleArray, imaginary: DoubleArray, inverse: Boolean) {
         val n = real.size
         var j = 0
         for (i in 1 until n) {
@@ -89,7 +92,7 @@ internal object AudioCorrelation {
 
 /** Called under the mixer lock; FFT work is performed outside that lock by a background worker. */
 internal class AudioAligner {
-    data class Snapshot(val generation: Long, val a: DoubleArray, val b: DoubleArray)
+    data class Snapshot(val generation: Long, val a: DoubleArray, val b: DoubleArray, val lastDelayMs: Double? = null)
     private val a = DoubleArray(AudioCorrelation.HISTORY)
     private val b = DoubleArray(AudioCorrelation.HISTORY)
     private var cursor = 0
@@ -101,6 +104,8 @@ internal class AudioAligner {
     private val filters = Array(2) { Filter() }
     private var candidate: Double? = null
     private var consecutive = 0
+    private var candidateMethod = AlignmentMethod.WAVEFORM
+    private var fineDelay = false
     var status = AlignmentStatus()
         private set
     val correctionMs: Double get() = if (enabled) status.matchMs ?: 0.0 else 0.0
@@ -119,6 +124,7 @@ internal class AudioAligner {
     fun configure(auto: Boolean, reset: Boolean) {
         if (auto != enabled || reset) {
             enabled = auto
+            fineDelay = false
             clearHistory()
             status = AlignmentStatus(if (auto) AlignmentMode.ACQUIRING else AlignmentMode.MANUAL,
                 reason = if (auto) "Collecting audio" else "")
@@ -134,7 +140,7 @@ internal class AudioAligner {
         if (!healthy || left == null || right == null) {
             if (count > 0 || status.reason != "Receiver unavailable") clearHistory()
             status = status.copy(mode = if (status.matchMs == null) AlignmentMode.ACQUIRING else AlignmentMode.HOLDING,
-                reason = "Receiver unavailable", confidence = 0.0)
+                reason = "Receiver unavailable", confidence = 0.0, frequencyOffsetHz = null)
             return
         }
         if (status.reason == "Receiver unavailable") status = status.copy(reason = "Collecting audio")
@@ -150,25 +156,41 @@ internal class AudioAligner {
         if (!enabled || count < a.size || sinceAnalysis < AudioCorrelation.RATE / 4) return null
         sinceAnalysis = 0
         return Snapshot(generation, DoubleArray(a.size) { a[(cursor + it) % a.size] },
-            DoubleArray(b.size) { b[(cursor + it) % b.size] })
+            DoubleArray(b.size) { b[(cursor + it) % b.size] }, status.matchMs)
     }
     fun accept(snapshot: Snapshot, match: AudioCorrelation.Match) {
         if (!enabled || snapshot.generation != generation) return
         if (!match.reliable) {
             candidate = null; consecutive = 0
             status = status.copy(mode = if (status.matchMs == null) AlignmentMode.ACQUIRING else AlignmentMode.HOLDING,
-                confidence = match.score, reason = match.reason)
+                confidence = match.score, reason = match.reason, frequencyOffsetHz = match.frequencyOffsetHz)
             return
         }
-        consecutive = if (candidate?.let { abs(it - match.delayMs) <= 2 } == true) consecutive + 1 else 1
+        val envelope = match.method == AlignmentMethod.ENVELOPE
+        val changedMethod = candidateMethod != match.method
+        consecutive = if (!changedMethod && candidate?.let { abs(it - match.delayMs) <= if (envelope) 10 else 2 } == true) consecutive + 1 else 1
         candidate = match.delayMs
+        candidateMethod = match.method
         val prior = status.matchMs
-        if (consecutive < 3 && (status.mode != AlignmentMode.TRACKING || prior == null || abs(prior - match.delayMs) > 10)) {
+        if (consecutive < (if (envelope) 5 else 3) &&
+            (status.mode != AlignmentMode.TRACKING || status.method != match.method || prior == null || abs(prior - match.delayMs) > 10)) {
             status = status.copy(mode = if (prior == null) AlignmentMode.ACQUIRING else AlignmentMode.HOLDING,
-                confidence = match.score, reason = "Confirming match")
+                confidence = match.score, reason = "Confirming match", frequencyOffsetHz = match.frequencyOffsetHz)
             return
         }
-        val correction = if (prior == null || abs(prior - match.delayMs) > 10) match.delayMs else prior + 0.25 * (match.delayMs - prior)
-        status = AlignmentStatus(AlignmentMode.TRACKING, correction, confidence = match.score)
+        // A coarse fallback must not make an already accurate waveform alignment wander.
+        if (envelope && fineDelay && prior != null && abs(prior - match.delayMs) <= 15) {
+            status = status.copy(mode = AlignmentMode.HOLDING, method = match.method, confidence = match.score,
+                reason = "Envelope agrees; fine delay held", frequencyOffsetHz = match.frequencyOffsetHz)
+            return
+        }
+        val correction = when {
+            prior == null || abs(prior - match.delayMs) > (if (envelope) 15 else 10) -> match.delayMs
+            envelope && abs(prior - match.delayMs) <= 5 -> prior
+            else -> prior + (if (envelope) 0.1 else 0.25) * (match.delayMs - prior)
+        }
+        fineDelay = !envelope
+        status = AlignmentStatus(AlignmentMode.TRACKING, correction, confidence = match.score,
+            method = match.method, frequencyOffsetHz = match.frequencyOffsetHz)
     }
 }

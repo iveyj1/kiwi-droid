@@ -13,6 +13,13 @@ class AlignmentPresentationTest {
         val held = alignmentReadout(s.copy(mode = AlignmentMode.HOLDING, matchMs = -12.5, reason = "Weak match"), true, 50)
         assertTrue(held.contains("Holding · A behind by 12.5 ms · Weak match"))
     }
+    @Test fun coarseMatchingAndAudioShiftAreLabeledWithoutClaimingRfCorrection() {
+        val text = alignmentReadout(AlignmentStatus(AlignmentMode.TRACKING, 100.0, 150.0, .9,
+            method = AlignmentMethod.ENVELOPE, frequencyOffsetHz = 1.3), true, 50)
+        assertTrue(text.contains("envelope (coarse)"))
+        assertTrue(text.contains("B−A audio shift: +1.3 Hz (estimate)"))
+        assertTrue(alignmentReadout(AlignmentStatus(AlignmentMode.HOLDING, 100.0), true, 0).contains("B−A audio shift: —"))
+    }
     @Test fun noPlaybackDoesNotInventAnAppliedCorrection() {
         assertTrue(alignmentReadout(null, true, 0).contains("Acquiring · awaiting match"))
         assertTrue(alignmentReadout(null, false, 50).contains("Manual\nApplied — · offset +50 ms"))

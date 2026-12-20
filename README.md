@@ -2,7 +2,7 @@
 
 Minimal native Android KiwiSDR client. Design and scope: [PROPOSAL.md](PROPOSAL.md).
 
-## Interface (0.9.0)
+## Interface (0.10.0)
 
 The status card consolidates playback, tuning and RSSI. Status and Tuned remain single-line during receiver switches; setup shows **Connecting…** without an extra Listening row. **Audio & diagnostics** expands to show radio/beep switches, sound settings, receiver retention and buffer diagnostics; help buttons hold the longer explanations. MW stations and logs share three aligned columns, with wrapping for long names and larger fonts. Logs add a UTC date/RSSI/mode row (C confirmed, T tentative, ? unidentified). New logs snapshot authorization power and propagation estimates; older logs leave missing historical values blank. Entry actions sit at the top right instead of below the data: station actions are under **⋮**, log entries retain **▶** for tuning, and tapping a log edits it.
 
@@ -18,7 +18,7 @@ Supports no-password receivers, 0–30 MHz tuning, and uncompressed audio (~86 M
 
 ## Binaural reception
 
-**Audio & diagnostics → Binaural reception** enables two mono receivers on the same tuning: A left, B right, with ear swap, separate levels/RSSI and bounded clock-drift tracking. Optional **Automatic alignment** compares programme audio, displaying live Acquiring/Tracking/Holding status, measured offset and applied delay. The ±2000 ms delay field becomes an intentional offset when automatic alignment is enabled. Controls update live (typed delay after 300 ms); small delay changes slew and larger ones crossfade without flushing audio. SAS/IQ are excluded. A failed ear stays silent; retention is suspended. Use Log A/Log B for separate receiver attribution. No GPS or RF-phase coherence is claimed. See [docs/BINAURAL.md](docs/BINAURAL.md).
+**Audio & diagnostics → Binaural reception** enables two mono receivers on the same tuning: A left, B right, with ear swap, separate levels/RSSI and bounded clock-drift tracking. Optional **Automatic alignment** compares programme audio, displaying live Acquiring/Tracking/Holding status, measured offset and applied delay. A multi-band **envelope (coarse)** fallback helps when sideband phase/frequency differences defeat waveform matching; it preserves an agreeing fine delay rather than chasing coarse estimates. **B−A audio shift** shows a signed Hz estimate without retuning or frequency-shifting playback. The ±2000 ms delay field becomes an intentional offset when automatic alignment is enabled. Controls update live (typed delay after 300 ms); small delay changes slew and larger ones crossfade without flushing audio. SAS/IQ are excluded. A failed ear stays silent; retention is suspended. Use Log A/Log B for separate receiver attribution. No GPS or RF-phase coherence is claimed. See [docs/BINAURAL.md](docs/BINAURAL.md).
 
 ## MW stations
 
@@ -82,7 +82,7 @@ The phone script installs in place to preserve settings, then runs control/filte
 
 Edit boxes select their existing text when first focused; subsequent taps let you place the cursor normally. CWN appears directly below CW.
 
-Validated: 128 core JVM tests, 22 app JVM tests, Android lint (no errors), debug APK build, and twelve phone tests, including two offline MW station tests, station log actions, two-stream handover/switch-back, binaural reception and background playback on Pixel 8 Pro / Android 17 (0.9.0, installed and tested over wireless ADB). Fetching a location from a live receiver's `/status` is covered only by a mock-server test. Device coverage includes Pixel 3 XL / Android 12 (earlier builds) and Pixel 8 Pro / Android 17 over Bluetooth (0.5.1). The latter passed a 20-second silent mono/stereo test with zero local/device underruns or dropped audio. The user confirmed the previous Bluetooth fix works. Live listening checks of the newly added modes and longer/background/Doze testing remain; see [docs/VALIDATION.md](docs/VALIDATION.md).
+Validated: 133 core JVM tests, 23 app JVM tests, Android lint (no errors), debug APK build, and twelve phone tests, including two offline MW station tests, station log actions, two-stream handover/switch-back, binaural reception and background playback on Pixel 8 Pro / Android 17 (0.10.0, installed and tested over wireless ADB). Fetching a location from a live receiver's `/status` is covered only by a mock-server test. Device coverage includes Pixel 3 XL / Android 12 (earlier builds) and Pixel 8 Pro / Android 17 over Bluetooth (0.5.1). The latter passed a 20-second silent mono/stereo test with zero local/device underruns or dropped audio. The user confirmed the previous Bluetooth fix works. Live listening checks of the newly added modes and longer/background/Doze testing remain; see [docs/VALIDATION.md](docs/VALIDATION.md).
 
 Source layout: `core/` is Android-independent protocol/transport/PCM code; `app/` contains Compose controls, process-scoped settings/state, and a media playback service owning the session, audio focus, notification, power locks, and AudioTrack output. The implementation follows `~/kiwi` protocol documentation; test vectors are independently generated, not copied receiver captures.
 
