@@ -10,4 +10,4 @@
 
 - [x] Keep bounded audio-queue congestion recoverable without dropping control messages or reconnecting.
 - [x] Add drop diagnostics and stalled-consumer/burst JVM regression tests.
-- [ ] Complete phone burst/background tests after the user unlocks the secure keyguard.
+- [x] Complete phone burst/background tests after unlock: all 13 tests passed in one run, including forced queue-overflow recovery and screen-off playback.
