@@ -79,7 +79,7 @@ class ReceiverHandover(
             old?.expires = clock() + maxOf(100L, (desired?.keepSeconds ?: 0) * 1000L)
         }
         fun rollback(message: String) {
-            error = message
+            error = active?.let { "$message; continuing ${it.receiver.name}" } ?: message
             active?.let { desired = ReceiverSelection(it.receiver, it.tuning.value, desired?.keepSeconds ?: 0) }
         }
         try {
@@ -90,7 +90,7 @@ class ReceiverHandover(
                         if (prior != want) {
                             error = null
                             // Freeze the old audible source while a differently tuned candidate starts.
-                            if (prior != null && prior.tuning.command() != want.tuning.command()) other?.let { remove(it) }
+                            if (prior != null && prior.tuning.command() != want.tuning.command() && !pending) other?.let { remove(it) }
                             desired = want
                             if (other != null && !pending && prior?.keepSeconds != want.keepSeconds)
                                 other!!.expires = clock() + maxOf(100L, want.keepSeconds * 1000L)
@@ -115,7 +115,7 @@ class ReceiverHandover(
                                     val wasPending = pending
                                     remove(event.slot)
                                     if (wasPending) {
-                                        rollback(event.message)
+                                        rollback("${event.slot.receiver.name}: ${event.message}")
                                         if (active == null) {
                                             onPlayback(ReceiverPlayback(null, null, null, error = event.message))
                                             finished = true
@@ -142,13 +142,19 @@ class ReceiverHandover(
                     }
                 } else {
                     val candidate = other
-                    if (candidate != null && (candidate.receiver != want.receiver || candidate.tuning.value.command() != want.tuning.command())) {
+                    if (candidate != null && candidate.receiver != want.receiver) {
                         // Finish the 20 ms fade before reusing its old input for a third receiver.
                         if (mixer.transitioning) continue
                         remove(candidate)
                     }
                     if (other == null) { other = create(want); pending = true }
                     val next = other!!
+                    // Tuning an in-flight connection must not allocate another receiver slot.
+                    if (next.tuning.value.command() != want.tuning.command()) {
+                        next.input.retuned()
+                        next.metrics = null
+                        next.tuning.value = want.tuning
+                    }
                     if (next.input.ready && next.metrics?.stale == false) promote(next)
                     else {
                         if (!pending) next.waitingSince = clock()

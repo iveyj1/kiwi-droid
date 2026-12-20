@@ -18,12 +18,14 @@ class ReceiverHandoverTest {
         val held = ConcurrentHashMap.newKeySet<String>()
         val broken = ConcurrentHashMap.newKeySet<String>()
         val opened = ConcurrentHashMap<String, AtomicInteger>()
+        val tunings = ConcurrentHashMap<String, StateFlow<Tuning>>()
         val live = ConcurrentHashMap.newKeySet<String>()
         val maximum = AtomicInteger()
         val time = AtomicLong()
         val block = AtomicReference<ShortArray>()
         val mixer = ReceiverMixer(0) { SoundSettings() }
-        private val engine = ReceiverHandover(mixer, session = { receiver, _, sink, report ->
+        private val engine = ReceiverHandover(mixer, session = { receiver, tuning, sink, report ->
+            tunings[receiver.name] = tuning
             opened.computeIfAbsent(receiver.name) { AtomicInteger() }.incrementAndGet()
             live += receiver.name
             maximum.accumulateAndGet(live.size, ::maxOf)
@@ -45,6 +47,49 @@ class ReceiverHandoverTest {
         }
         suspend fun await(predicate: () -> Boolean) { withTimeout(5000) { while (!predicate()) delay(10) } }
         suspend fun close() { playback.cancelAndJoin(); audio.cancelAndJoin(); assertTrue(live.isEmpty()) }
+    }
+
+    @Test fun `rapid tuning during initial setup reuses one connection and idle never retries`() = runBlocking {
+        val h = Harness(this)
+        h.held += "A"
+        try {
+            h.await { h.opened["A"]?.get() == 1 }
+            repeat(20) { step ->
+                val tune = Tuning().step((step + 1) * 100L)
+                h.desired.value = ReceiverSelection(a, tune)
+                h.await { h.tunings["A"]?.value == tune }
+                assertEquals(1, h.opened["A"]!!.get())
+            }
+            h.held -= "A"
+            h.await { h.state.value?.receiver == a && h.state.value?.tuning == h.desired.value.tuning }
+            delay(200)
+            assertEquals(1, h.opened["A"]!!.get())
+            assertEquals(1, h.maximum.get())
+        } finally { h.close() }
+    }
+
+    @Test fun `rapid tuning during handover keeps candidate socket and leaves old source unchanged`() = runBlocking {
+        val h = Harness(this)
+        try {
+            h.await { h.state.value?.receiver == a }
+            h.held += "B"
+            h.desired.value = ReceiverSelection(b, Tuning())
+            h.await { h.opened["B"]?.get() == 1 }
+            repeat(20) { step ->
+                val tune = Tuning().step((step + 1) * 100L)
+                h.desired.value = ReceiverSelection(b, tune)
+                h.await { h.tunings["B"]?.value == tune }
+                assertEquals(1, h.opened["B"]!!.get())
+                assertEquals(Tuning(), h.tunings["A"]!!.value)
+            }
+            h.held -= "B"
+            h.await { h.state.value?.receiver == b && h.state.value?.tuning == h.desired.value.tuning }
+            h.desired.value = h.desired.value.copy(tuning = h.desired.value.tuning.step(100))
+            h.await { h.state.value?.tuning == h.desired.value.tuning }
+            delay(200)
+            assertEquals(1, h.opened["B"]!!.get())
+            assertEquals(2, h.maximum.get())
+        } finally { h.close() }
     }
 
     @Test fun `delayed handover keeps old sound metrics and socket then closes it with retention off`() = runBlocking {
