@@ -12,8 +12,8 @@
 - [x] Add drop diagnostics and stalled-consumer/burst JVM regression tests.
 - [x] Complete phone burst/background tests after unlock: all 13 tests passed in one run, including forced queue-overflow recovery and screen-off playback.
 
-## Next build — receiver slot conservation
+## 0.11.3 — receiver slot conservation
 
 - [x] Retune an in-flight single-receiver connection instead of cancelling/reopening it; preserve the old audible source during handover. Attribute a failed switch to its receiver and explicitly identify the continuing receiver.
 - [x] JVM regression checks for rapid tuning during startup/handover and no reconnect while idle (all eight handover tests passed).
-- [ ] Validate on loopback phone receivers, then build/install. Not included in installed 0.11.2. Real receiver capacity contention remains possible; do not automatically retry busy receivers.
+- [x] Validate on loopback phone receivers and install 0.11.3: all 173 JVM tests and the final complete 13-test phone run passed. Real receiver capacity contention remains possible; do not automatically retry busy receivers.

@@ -16,7 +16,7 @@ The receiver picker and **Tuned** show the requested destination/tuning. During 
 - Selecting a third receiver closes the retained connection before opening another. At most two sessions are owned concurrently.
 - Changing the retention setting restarts the retained source's timeout; Off closes it after a short fade allowance.
 - Changing frequency, mode, or the **active** passband immediately closes the retained connection. Volume, RSSI sound controls, receiver location, and step-size changes do not invalidate it. Editing cuts for an inactive mode does not change the live tuning.
-- During connection setup each session has an independent tuning snapshot. Changing the desired tuning cancels/replaces the candidate, leaving the old audible source unchanged until a replacement is ready. Returning to the audible receiver cancels the candidate.
+- During connection setup each session has independent tuning. Changing frequency, mode or passband updates the pending connection in place, leaving the old audible source unchanged until transfer. Rapid stepping during initial setup or handover therefore does not repeatedly allocate server slots. Changing the target receiver still cancels/replaces the candidate; returning to the audible receiver cancels it.
 
 ## Retuning and quick controls
 
@@ -28,7 +28,7 @@ The unlabelled dot beside the frequency is orange during connection, retuning, s
 
 ## Failure and resource handling
 
-A failed candidate leaves the current source playing, reports the error, and restores its receiver/tuning controls when that receiver remains in the list. A failed retained stream is discarded without interrupting foreground listening. If the audible stream fails, a fresh retained stream can take over; otherwise playback stops (or an already requested candidate continues connecting). Failed sockets are not automatically reconnected.
+A failed candidate leaves the current source playing, identifies the failed receiver and the receiver continuing playback in the error, and restores its receiver/tuning controls when that receiver remains in the list. A failed retained stream is discarded without interrupting foreground listening. If the audible stream fails, a fresh retained stream can take over; otherwise playback stops (or an already requested candidate continues connecting). Failed sockets are not automatically reconnected.
 
 Stop, permanent audio-focus loss, headphone disconnection, and service destruction cancel **both** connections and release the single output. Temporary focus interruptions silence that output and restore it normally; both network streams continue while interrupted and the retention timer continues to run.
 
@@ -40,6 +40,6 @@ Two streams consume two receiver slots and the sum of their network bandwidth: a
 - `ReceiverMixer` owns up to two independently buffered/resampled inputs, drains both on one output clock, and crossfades their mixed audio. Rapid reversal continues the existing fade rather than jumping to the other source at full volume. Stale background tone latches are reset when that source becomes audible again.
 - `PlaybackService` owns the coordinator, one focus request, one AudioTrack, and the wake/Wi-Fi locks. Explicit Stop/Play cycles are distinct from receiver selections, including quickly repeated Stop/Play.
 - JVM tests cover delayed/failed/timed-out candidates, independent metrics, socket reuse, expiry, retuning, cancellation, third-receiver replacement, background failure, foreground fallback, bounded inputs, and crossfade reversal.
-- Silent phone tests use two loopback receivers: delay B while A plays; verify log source attribution; transfer to B and retain A; spend 15 seconds behind Home with both streams; switch back without another connection; retune and observe B close; Stop and observe A close. The normal 60-second Home plus 60-second screen-off test also runs on the new mixer path.
+- Silent phone tests use two loopback receivers: hold initial A audio and apply 20 up/down retunes without reopening its socket; delay B while A plays and apply another 20 retunes only to B, again without reopening; verify log source attribution; transfer to B and retain A; spend 15 seconds behind Home with both streams; switch back without another connection; retune and observe B close; Stop and observe A close. The normal 60-second Home plus 60-second screen-off test also runs on the new mixer path.
 
 These checks use the phone's current audio route and no live receiver slots. Subjective handover quality across real receivers, Bluetooth-specific two-stream endurance, and prolonged network loss still need listening checks.

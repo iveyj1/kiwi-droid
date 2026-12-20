@@ -1,5 +1,14 @@
 # Validation record
 
+## 0.11.3 — conserve receiver slots during pending retunes
+
+- Frequency/mode/passband changes now update a pending single-receiver connection instead of cancelling/reopening it. The previous audible receiver remains unchanged during handover; actual receiver replacement still cancels and joins the old candidate. Busy/failure fallback messages identify the failed receiver and the receiver continuing playback. Real receiver capacity contention remains possible; no automatic retries were introduced.
+- All 173 JVM tests passed (148 core, 25 app), plus lint and APK/test-APK builds. Regression coverage includes rapid startup/handover tuning, stable connection counts while idle, and explicit fallback error attribution.
+- Installed 0.11.3 over wireless ADB on Pixel 8 Pro / Android 17. All 13 phone tests passed in the final complete run. Loopback tests hold audio during initial setup and during handover, send 20 up/down retunes in each phase, and verify exactly one `/VER` request and one WebSocket per receiver. The previous source receives no handover retunes. No live receiver slots were used; settings and logs were preserved.
+- The first run passed the new slot-reuse test but failed the existing binaural initial-delay bound (`abs(matchMs) < 250`). The unchanged test passed in the final full rerun; its timing variability remains a test caveat, not proof of a product regression or a diagnosed cause.
+- Background test again passed 60 seconds behind Home plus 60 seconds screen-off: zero radio/device underruns and dropped PCM, 520 ms adaptive target and 420 ms native buffer on that route. Logs: `/tmp/kiwi-slot-reuse-finalcheck.log`, `/tmp/kiwi-slot-reuse-finalphone.log`.
+- Public APK copy remains blocked by unavailable `/mnt/main/public`.
+
 ## 0.11.2 — recoverable audio receive-queue overflow
 
 - User reported sticky audio loss with `Receive queue overflow; reconnect`, apparently worse approaching screen lock or while locked. The confirmed code path closed the session whenever its 64-event transport inbox filled; the cause of the reported screen-lock correlation has not been established.

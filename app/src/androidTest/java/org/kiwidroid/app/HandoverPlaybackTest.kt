@@ -242,7 +242,19 @@ class HandoverPlaybackTest {
         ReceiverStub().use { a -> ReceiverStub().use { b ->
             val urlA = a.server.url("/").toString()
             val urlB = b.server.url("/").toString()
+            fun rapidRetunes(receiver: ReceiverStub) {
+                repeat(20) { step ->
+                    val before = receiver.commands.count { it.startsWith("SET mod=") }
+                    val hz = 950000L + if (step < 10) step + 1 else 19 - step
+                    instrumentation.runOnMainSync { assertTrue(radio.tune(formatKhz(hz))) }
+                    val command = radio.state.value.settings.tuning.command()
+                    await { receiver.commands.count { it.startsWith("SET mod=") } > before &&
+                        receiver.commands.lastOrNull { it.startsWith("SET mod=") } == command }
+                    assertEquals(2, receiver.server.requestCount)
+                }
+            }
             try {
+                a.audio.set(false)
                 instrumentation.runOnMainSync {
                     radio.stop()
                     assertTrue(radio.saveReceiver(null, "Handover A", urlA)); added++
@@ -253,6 +265,9 @@ class HandoverPlaybackTest {
                     radio.setSound(SoundSettings(radioEnabled = true, tones = RssiToneSettings(enabled = true, volumePercent = 0)))
                     radio.play()
                 }
+                await { a.socket.get() != null }
+                rapidRetunes(a) // Initial setup must reuse its socket before any PCM has arrived.
+                a.audio.set(true)
                 await { radio.state.value.status == "Playing" && !radio.state.value.transitioning }
                 SystemClock.sleep(1000)
                 val baseline = radio.state.value.metrics!!.playback!!.deviceUnderruns
@@ -272,6 +287,10 @@ class HandoverPlaybackTest {
                     rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
                     assertEquals(1, layouts.single().lineCount)
                 }
+                val aCommands = a.commands.count { it.startsWith("SET mod=") }
+                rapidRetunes(b) // During handover only the pending receiver follows the new tuning.
+                assertEquals(aCommands, a.commands.count { it.startsWith("SET mod=") })
+                assertFalse(a.closed.get())
                 b.audio.set(true)
                 await { radio.state.value.audibleReceiver?.name == "Handover B" }
                 assertEquals("Handover A", radio.state.value.retainedReceiver!!.name)

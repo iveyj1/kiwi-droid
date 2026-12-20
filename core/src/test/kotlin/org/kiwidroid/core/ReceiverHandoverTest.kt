@@ -155,6 +155,7 @@ class ReceiverHandoverTest {
             h.desired.value = ReceiverSelection(b, Tuning())
             h.await { h.state.value?.error != null }
             assertEquals(a, h.state.value!!.receiver)
+            assertEquals("B: Failed B; continuing A", h.state.value!!.error)
             h.desired.value = ReceiverSelection(a, Tuning()) // UI rollback
             h.broken -= "B"
             h.held += "B"
